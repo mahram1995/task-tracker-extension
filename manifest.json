@@ -6,7 +6,7 @@
   "permissions": ["storage", "identity"],
   "host_permissions": ["https://sheets.googleapis.com/*"],
   "oauth2": {
-    "client_id": "544057808418-84fmfdbjg3ae62ec672s4u40p1epjhuq.apps.googleusercontent.com",
+    "client_id": "544057808418-5e1g551rte4amfoa6b1hidevglruj6ei.apps.googleusercontent.com",
     "scopes": ["https://www.googleapis.com/auth/spreadsheets"]
   },
   "action": { "default_title": "Open Task Tracker" },
