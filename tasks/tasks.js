@@ -2,8 +2,10 @@
 
 const { STATUSES, $, today, pretty, esc, isOverdue, badge, toast, download } = TaskTracker;
 const ADD_CLIENT_VALUE = "__add_new_client__";
+const PAGE_SIZE = 15;
 let tasks = [];
 let editingId = null;
+let taskPage = 1;
 const dlg = $("dlg");
 
 function fillStatusSelects() {
@@ -36,8 +38,11 @@ function renderTasks() {
     .filter((task) => (!status || task.taskStatus === status) && (!client || task.client === client) &&
       (!query || task.taskName.toLowerCase().includes(query) || (task.client || "").toLowerCase().includes(query)))
     .sort(byNewest);
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  taskPage = Math.min(taskPage, pageCount);
+  const pageRows = rows.slice((taskPage - 1) * PAGE_SIZE, taskPage * PAGE_SIZE);
 
-  $("tasks-table").querySelector("tbody").innerHTML = rows.map((task) => `
+  $("tasks-table").querySelector("tbody").innerHTML = pageRows.map((task) => `
     <tr>
       <td>${pretty(task.date)}</td>
       <td class="name">${esc(task.taskName)}${isOverdue(task) ? '<span class="overdue">Overdue</span>' : ""}</td>
@@ -55,6 +60,7 @@ function renderTasks() {
   const empty = $("tasks-empty");
   empty.hidden = rows.length > 0;
   empty.textContent = tasks.length ? "No tasks match your filters." : "No tasks yet. Select Add task to log your first one.";
+  TaskTracker.updatePagination("tasks-pagination", taskPage, rows.length, PAGE_SIZE);
 }
 
 function openDialog(task) {
@@ -76,7 +82,16 @@ function openDialog(task) {
   $("t-name").focus();
 }
 
-["f-search", "f-status", "f-client"].forEach((id) => $(id).addEventListener("input", renderTasks));
+["f-search", "f-status", "f-client"].forEach((id) => $(id).addEventListener("input", () => {
+  taskPage = 1;
+  renderTasks();
+}));
+$("tasks-pagination").addEventListener("click", (event) => {
+  const action = event.target.closest("[data-page]")?.dataset.page;
+  if (!action) return;
+  taskPage += action === "next" ? 1 : -1;
+  renderTasks();
+});
 $("btn-add").addEventListener("click", () => openDialog(null));
 $("dlg-cancel").addEventListener("click", () => dlg.close());
 $("t-client").addEventListener("change", () => {
@@ -95,7 +110,7 @@ $("t-status").addEventListener("change", () => {
 $("tasks-table").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-act]");
   if (!button) return;
-  const task = tasks.find((item) => item.id === button.dataset.id);
+  const task = tasks.find((item) => String(item.id) === button.dataset.id);
   if (!task) return;
   if (button.dataset.act === "edit") openDialog(task);
   if (button.dataset.act === "del" && confirm(`Delete "${task.taskName}"?`)) {
@@ -126,7 +141,7 @@ $("task-form").addEventListener("submit", async (event) => {
   if (editingId) {
     nextTasks = tasks.map((task) => task.id === editingId ? { ...task, ...data } : task);
   } else {
-    nextTasks = [...tasks, { id: crypto.randomUUID(), createdAt: Date.now(), ...data }];
+    nextTasks = [...tasks, { id: TaskTracker.nextTaskId(), createdAt: Date.now(), ...data }];
   }
   const synced = await TaskTracker.saveTasks(nextTasks);
   dlg.close();
@@ -155,7 +170,7 @@ $("file-restore").addEventListener("change", async (event) => {
       };
     });
     if (!confirm(`Replace your current ${tasks.length} task(s) with ${clean.length} task(s) from this file?`)) return;
-    const synced = await TaskTracker.saveTasks(clean);
+    const synced = await TaskTracker.saveTasks(TaskTracker.assignNumericTaskIds(clean, tasks));
     toast(synced ? "Backup restored" : "Restored locally; Google Sheets sync failed.");
   } catch {
     toast("That file isn't a valid backup");
@@ -168,6 +183,7 @@ $("file-restore").addEventListener("change", async (event) => {
   tasks = TaskTracker.getTasks();
   TaskTracker.subscribe((updatedTasks) => {
     tasks = updatedTasks;
+    taskPage = 1;
     renderTasks();
   });
   renderTasks();

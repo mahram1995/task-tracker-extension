@@ -7,7 +7,9 @@ const statusVar = {
   "On Hold": "--s-onhold",
   "Completed": "--s-completed",
 };
+const PAGE_SIZE = 15;
 let tasks = [];
+let taskPage = 1;
 
 function bars(entries, colorFn) {
   const max = Math.max(0, ...entries.map((entry) => entry[1]));
@@ -44,8 +46,11 @@ function renderDashboard() {
   });
   $("dashboard-client").innerHTML = bars([...clientCounts.entries()].sort((a, b) => b[1] - a[1]));
 
-  const recent = [...tasks].sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 6);
-  $("dashboard-recent").querySelector("tbody").innerHTML = recent.map((task) => `
+  const recent = [...tasks].sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+  const pageCount = Math.max(1, Math.ceil(recent.length / PAGE_SIZE));
+  taskPage = Math.min(taskPage, pageCount);
+  const pageTasks = recent.slice((taskPage - 1) * PAGE_SIZE, taskPage * PAGE_SIZE);
+  $("dashboard-recent").querySelector("tbody").innerHTML = pageTasks.map((task) => `
     <tr>
       <td>${pretty(task.date)}</td>
       <td class="name">${esc(task.taskName)}${isOverdue(task) ? '<span class="overdue">Overdue</span>' : ""}</td>
@@ -54,13 +59,22 @@ function renderDashboard() {
     </tr>`).join("");
   $("dashboard-empty").hidden = recent.length > 0;
   $("dashboard-recent").hidden = recent.length === 0;
+  TaskTracker.updatePagination("dashboard-pagination", taskPage, recent.length, PAGE_SIZE);
 }
+
+$("dashboard-pagination").addEventListener("click", (event) => {
+  const action = event.target.closest("[data-page]")?.dataset.page;
+  if (!action) return;
+  taskPage += action === "next" ? 1 : -1;
+  renderDashboard();
+});
 
 (async function initDashboard() {
   await TaskTracker.init();
   tasks = TaskTracker.getTasks();
   TaskTracker.subscribe((updatedTasks) => {
     tasks = updatedTasks;
+    taskPage = 1;
     renderDashboard();
   });
   renderDashboard();

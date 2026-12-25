@@ -14,6 +14,8 @@ const statusVar = {
 let tasks = [];
 let reportRows = [];
 let reportRange = [today(), today()];
+let reportPage = 1;
+const PAGE_SIZE = 15;
 
 function getRange() {
   const anchor = rep.anchor;
@@ -80,6 +82,8 @@ function renderReports() {
   const rows = tasks.filter((task) => inRange(task, from, to, mode))
     .sort((a, b) => reportDate(a).localeCompare(reportDate(b)) || (a.createdAt || 0) - (b.createdAt || 0));
   reportRows = rows;
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  reportPage = Math.min(reportPage, pageCount);
 
   const fullDate = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
   if (rep.type === "daily") {
@@ -129,7 +133,8 @@ function renderReports() {
     pretty(date, { weekday: "short", day: "numeric", month: "short" }), value,
   ]));
 
-  $("r-table").querySelector("tbody").innerHTML = rows.map((task) => `
+  const pageRows = rows.slice((reportPage - 1) * PAGE_SIZE, reportPage * PAGE_SIZE);
+  $("r-table").querySelector("tbody").innerHTML = pageRows.map((task) => `
     <tr>
       <td>${pretty(task.date)}</td>
       <td class="name">${esc(task.taskName)}${isOverdue(task) ? '<span class="overdue">Overdue</span>' : ""}</td>
@@ -149,23 +154,31 @@ function renderReports() {
     $("r-empty").textContent = `No tasks match ${pretty(from)}${from === to ? "" : ` to ${pretty(to)}`}. Select another date or report filter.`;
   }
   $("r-table").hidden = rows.length === 0;
+  TaskTracker.updatePagination("reports-pagination", reportPage, rows.length, PAGE_SIZE);
 }
 
 document.querySelectorAll("#r-type button").forEach((button) =>
-  button.addEventListener("click", () => { rep.type = button.dataset.type; renderReports(); })
+  button.addEventListener("click", () => { rep.type = button.dataset.type; reportPage = 1; renderReports(); })
 );
-$("r-prev").addEventListener("click", () => { stepAnchor(-1); renderReports(); });
-$("r-next").addEventListener("click", () => { stepAnchor(1); renderReports(); });
-$("r-today").addEventListener("click", () => { rep.anchor = today(); renderReports(); });
+$("r-prev").addEventListener("click", () => { stepAnchor(-1); reportPage = 1; renderReports(); });
+$("r-next").addEventListener("click", () => { stepAnchor(1); reportPage = 1; renderReports(); });
+$("r-today").addEventListener("click", () => { rep.anchor = today(); reportPage = 1; renderReports(); });
 $("r-anchor").addEventListener("change", (event) => {
   const value = event.target.value;
   if (!value) return;
   rep.anchor = value.length === 7 ? value + "-01" : value;
+  reportPage = 1;
   renderReports();
 });
-$("r-from").addEventListener("change", (event) => { rep.from = event.target.value; renderReports(); });
-$("r-to").addEventListener("change", (event) => { rep.to = event.target.value; renderReports(); });
-$("r-match").addEventListener("change", renderReports);
+$("r-from").addEventListener("change", (event) => { rep.from = event.target.value; reportPage = 1; renderReports(); });
+$("r-to").addEventListener("change", (event) => { rep.to = event.target.value; reportPage = 1; renderReports(); });
+$("r-match").addEventListener("change", () => { reportPage = 1; renderReports(); });
+$("reports-pagination").addEventListener("click", (event) => {
+  const action = event.target.closest("[data-page]")?.dataset.page;
+  if (!action) return;
+  reportPage += action === "next" ? 1 : -1;
+  renderReports();
+});
 $("r-print").addEventListener("click", () => window.print());
 $("r-csv").addEventListener("click", () => {
   const quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -184,6 +197,7 @@ $("r-csv").addEventListener("click", () => {
   tasks = TaskTracker.getTasks();
   TaskTracker.subscribe((updatedTasks) => {
     tasks = updatedTasks;
+    reportPage = 1;
     renderReports();
   });
   renderReports();

@@ -109,6 +109,9 @@ td.act button { height: 30px; padding: 0 10px; font-size: 13px; }
 .st-completed { --c: var(--s-completed); }
 
 .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+.pagination { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 0; color: var(--muted); }
+.pagination-info { min-width: 130px; text-align: center; }
+.pagination button:disabled { opacity: .5; cursor: not-allowed; }
 
 /* reports */
 .report-head { margin: 8px 0 16px; }
@@ -149,6 +152,20 @@ dialog input, dialog select { width: 100%; font-weight: 400; }
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+.sheet-loader {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.sheet-loader-card {
+  display: flex; align-items: center; gap: 12px; padding: 18px 22px;
+  font-weight: 600; text-shadow: 0 1px 3px var(--bg);
+}
+.sheet-loader-spinner {
+  width: 22px; height: 22px; flex: 0 0 auto; border: 3px solid var(--line);
+  border-top-color: var(--accent); border-radius: 50%; animation: sheet-loader-spin .8s linear infinite;
+}
+@keyframes sheet-loader-spin { to { transform: rotate(360deg); } }
+
 @media (max-width: 800px) {
   .cols { grid-template-columns: 1fr; }
   main { padding: 16px; }
@@ -160,4 +177,7 @@ dialog input, dialog select { width: 100%; font-weight: 400; }
   .panel, .stat, .table-wrap { break-inside: avoid; border-color: #ccc; }
   main { padding: 0; max-width: none; }
 }
-@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #toast { transition: none; }
+  .sheet-loader-spinner { animation: none; }
+}

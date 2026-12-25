@@ -6,6 +6,26 @@ window.TaskTracker = (() => {
   const LEGACY_SHEET_HEADERS = SHEET_HEADERS.slice(0, 8);
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, "0");
+  const numericTaskId = (id) => {
+    const text = String(id);
+    if (!/^[1-9]\d*$/.test(text)) return null;
+    const value = Number(text);
+    return Number.isSafeInteger(value) ? value : null;
+  };
+  function nextTaskId(list) {
+    const maxId = (list || tasks).reduce((max, task) => Math.max(max, numericTaskId(task.id) || 0), 0);
+    if (maxId >= Number.MAX_SAFE_INTEGER) throw new Error("No more safe numeric task IDs are available.");
+    return maxId + 1;
+  }
+  function assignNumericTaskIds(list, existingTasks) {
+    let nextId = nextTaskId([...(existingTasks || []), ...list]);
+    return list.map((task) => {
+      const id = numericTaskId(task.id);
+      if (id !== null) return { ...task, id };
+      if (nextId > Number.MAX_SAFE_INTEGER) throw new Error("No more safe numeric task IDs are available.");
+      return { ...task, id: nextId++ };
+    });
+  }
   const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   const today = () => fmt(new Date());
@@ -29,6 +49,8 @@ window.TaskTracker = (() => {
   let sheetsReady = false;
   let sheetsBusy = false;
   let initialized = false;
+  let sheetRequestCount = 0;
+  let sheetLoader;
 
   const store = {
     async get() {
@@ -104,6 +126,35 @@ window.TaskTracker = (() => {
     if (syncButton) syncButton.hidden = !googleSheetId;
   }
 
+  function updatePagination(containerId, page, totalItems, pageSize) {
+    const container = $(containerId);
+    const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
+    const start = totalItems ? (page - 1) * pageSize + 1 : 0;
+    const end = Math.min(page * pageSize, totalItems);
+    container.hidden = pageCount <= 1;
+    container.querySelector(".pagination-info").textContent = `Showing ${start}–${end} of ${totalItems}`;
+    container.querySelector('[data-page="prev"]').disabled = page <= 1;
+    container.querySelector('[data-page="next"]').disabled = page >= pageCount;
+    return pageCount;
+  }
+
+  function updateSheetLoader(message) {
+    if (!sheetLoader) {
+      sheetLoader = document.createElement("div");
+      sheetLoader.className = "sheet-loader";
+      sheetLoader.setAttribute("role", "status");
+      sheetLoader.setAttribute("aria-live", "polite");
+      sheetLoader.innerHTML = '<div class="sheet-loader-card"><span class="sheet-loader-spinner" aria-hidden="true"></span><span class="sheet-loader-message"></span></div>';
+      document.body.appendChild(sheetLoader);
+    }
+    sheetLoader.querySelector(".sheet-loader-message").textContent = sheetRequestCount
+      ? (message || "Working with Google Sheets…")
+      : "";
+    sheetLoader.hidden = sheetRequestCount === 0;
+    if (sheetRequestCount) document.body.setAttribute("aria-busy", "true");
+    else document.body.removeAttribute("aria-busy");
+  }
+
   function normalizeSheetId(value) {
     const urlMatch = value.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
     const id = (urlMatch ? urlMatch[1] : value).trim();
@@ -123,23 +174,30 @@ window.TaskTracker = (() => {
   }
 
   async function sheetsRequest(sheetId, range, options) {
-    const token = await getGoogleToken(false);
-    const { apiSuffix, ...fetchOptions } = options || {};
-    const query = fetchOptions.method === "PUT" ? "?valueInputOption=RAW" : "";
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(range)}${apiSuffix || ""}${query}`;
-    const response = await fetch(url, {
-      ...fetchOptions,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        ...(options && options.headers),
-      },
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.error && body.error.message ? body.error.message : `Google Sheets request failed (${response.status}).`);
+    sheetRequestCount++;
+    updateSheetLoader(options && options.method === "PUT" ? "Saving data to Google Sheets…" : "Loading data from Google Sheets…");
+    try {
+      const token = await getGoogleToken(false);
+      const { apiSuffix, ...fetchOptions } = options || {};
+      const query = fetchOptions.method === "PUT" ? "?valueInputOption=RAW" : "";
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(range)}${apiSuffix || ""}${query}`;
+      const response = await fetch(url, {
+        ...fetchOptions,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          ...(options && options.headers),
+        },
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error && body.error.message ? body.error.message : `Google Sheets request failed (${response.status}).`);
+      }
+      return response.status === 204 ? null : response.json();
+    } finally {
+      sheetRequestCount--;
+      updateSheetLoader("");
     }
-    return response.status === 204 ? null : response.json();
   }
 
   async function readSheetTasks(sheetId) {
@@ -163,13 +221,14 @@ window.TaskTracker = (() => {
       if (!task.id || !task.date || !task.taskName) {
         throw new Error(`The sheet has an incomplete task on row ${rowNumber}. Fix it before syncing.`);
       }
-      if (ids.has(String(task.id))) throw new Error(`The sheet has a duplicate task ID on row ${rowNumber}. Fix it before syncing.`);
-      ids.add(String(task.id));
+      const id = numericTaskId(task.id) ?? String(task.id);
+      if (ids.has(String(id))) throw new Error(`The sheet has a duplicate task ID on row ${rowNumber}. Fix it before syncing.`);
+      ids.add(String(id));
       if (!STATUSES.includes(String(task.taskStatus))) {
         throw new Error(`The sheet has an invalid status on row ${rowNumber}. Use one of: ${STATUSES.join(", ")}.`);
       }
       return {
-        id: String(task.id),
+        id,
         date: String(task.date),
         createdAt: Number(task.createdAt) || 0,
         taskName: String(task.taskName),
@@ -184,7 +243,8 @@ window.TaskTracker = (() => {
   }
 
   async function writeSheetTasks(sheetId, list, existingRowCount) {
-    const values = [SHEET_HEADERS, ...list.map((task) => SHEET_HEADERS.map((field) => task[field] ?? ""))];
+    const values = [SHEET_HEADERS, ...list.map((task) => SHEET_HEADERS.map((field) =>
+      field === "id" ? (numericTaskId(task.id) ?? task.id) : task[field] ?? ""))];
     while (values.length < existingRowCount) values.push(Array(SHEET_HEADERS.length).fill(""));
     await sheetsRequest(sheetId, "A1:I", {
       method: "PUT",
@@ -239,7 +299,7 @@ window.TaskTracker = (() => {
       const snapshot = await store.getSheetSnapshot();
       const savedDeletedIds = await store.getDeletedTaskIds();
       const tombstones = new Set([...deletedTaskIds, ...savedDeletedIds]);
-      const mergedTasks = reconcileTasks(snapshot || [], tasks, sheet.tasks, tombstones);
+      const mergedTasks = assignNumericTaskIds(reconcileTasks(snapshot || [], tasks, sheet.tasks, tombstones));
       if (!sheet.isCurrentFormat || !sameTaskLists(sheet.tasks, mergedTasks)) {
         await writeSheetTasks(sheetId, mergedTasks, sheet.rowCount);
       }
@@ -343,6 +403,7 @@ window.TaskTracker = (() => {
 
   return {
     STATUSES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
+    nextTaskId, assignNumericTaskIds, updatePagination,
     pretty, dayCount, esc, isOverdue, badge, toast, download,
     init, subscribe, getTasks: () => tasks.slice(), saveTasks,
   };
