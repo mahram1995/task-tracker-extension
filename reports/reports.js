@@ -144,6 +144,8 @@ function renderReports() {
       <td class="muted">${dayCount(task.startDate, task.endDate) ?? "—"}</td>
       <td>${badge(task.taskStatus)}</td>
       <td class="muted">${pretty(task.taskCompletedDate)}</td>
+      <td class="mits-cell">${esc(task.internalMits)}</td>
+      <td class="mits-cell">${esc(task.externalMits)}</td>
     </tr>`).join("");
   $("r-empty").hidden = rows.length > 0;
   if (!tasks.length) {
@@ -182,10 +184,11 @@ $("reports-pagination").addEventListener("click", (event) => {
 $("r-print").addEventListener("click", () => window.print());
 $("r-csv").addEventListener("click", () => {
   const quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-  const header = ["Task date", "Task name", "Client", "Start date", "End date", "Status", "Completed date"];
+  const header = ["Task date", "Task name", "Client", "Start date", "End date", "Status", "Completed date", "Internal MITS", "External MITS"];
   const lines = [header.map(quote).join(",")].concat(
     reportRows.map((task) => [
-      task.date, task.taskName, task.client, task.startDate, task.endDate, task.taskStatus, task.taskCompletedDate,
+      task.date, task.taskName, task.client, task.startDate, task.endDate, task.taskStatus,
+      task.taskCompletedDate, task.internalMits, task.externalMits,
     ].map(quote).join(","))
   );
   download(`tasks_${reportRange[0]}_to_${reportRange[1]}.csv`, "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");

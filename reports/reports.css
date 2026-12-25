@@ -1,7 +1,8 @@
 .report-toolbar .seg { flex-shrink: 0; }
-#r-table { min-width: 820px; }
+#r-table { min-width: 1080px; }
 #r-table th:first-child,
 #r-table td:first-child { min-width: 120px; white-space: nowrap; }
 #r-table th:nth-child(2),
 #r-table td:nth-child(2) { max-width: 260px; }
 #r-table td.name { min-width: 220px; overflow-wrap: anywhere; }
+.mits-cell { max-width: 180px; overflow-wrap: anywhere; }

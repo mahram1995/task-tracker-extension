@@ -1,7 +1,8 @@
 .task-toolbar #f-search { flex: 1; }
-#tasks-table { min-width: 940px; }
+#tasks-table { min-width: 1120px; }
 #tasks-table th:first-child,
 #tasks-table td:first-child { min-width: 115px; white-space: nowrap; }
 #tasks-table th:nth-child(2),
 #tasks-table td:nth-child(2) { max-width: 340px; }
 #tasks-table td.name { overflow-wrap: anywhere; }
+.mits-cell { max-width: 180px; overflow-wrap: anywhere; }

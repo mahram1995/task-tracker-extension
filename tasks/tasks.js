@@ -34,9 +34,11 @@ function renderTasks() {
   const query = $("f-search").value.trim().toLowerCase();
   const status = $("f-status").value;
   const client = $("f-client").value;
+  const matchesQuery = (value) => String(value ?? "").toLowerCase().includes(query);
   const rows = tasks
     .filter((task) => (!status || task.taskStatus === status) && (!client || task.client === client) &&
-      (!query || task.taskName.toLowerCase().includes(query) || (task.client || "").toLowerCase().includes(query)))
+      (!query || matchesQuery(task.taskName) || matchesQuery(task.client) ||
+        matchesQuery(task.internalMits) || matchesQuery(task.externalMits)))
     .sort(byNewest);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   taskPage = Math.min(taskPage, pageCount);
@@ -51,6 +53,8 @@ function renderTasks() {
       <td class="muted">${pretty(task.endDate)}</td>
       <td>${badge(task.taskStatus)}</td>
       <td class="muted">${pretty(task.taskCompletedDate)}</td>
+      <td class="mits-cell">${esc(task.internalMits)}</td>
+      <td class="mits-cell">${esc(task.externalMits)}</td>
       <td class="act">
         <button class="ghost" data-act="edit" data-id="${task.id}">Edit</button>
         <button class="ghost danger" data-act="del" data-id="${task.id}">Delete</button>
@@ -76,6 +80,8 @@ function openDialog(task) {
   $("t-end").value = task ? task.endDate : "";
   $("t-status").value = task ? task.taskStatus : "Not Started";
   $("t-completed-date").value = task ? task.taskCompletedDate || "" : "";
+  $("t-internal-mits").value = task ? task.internalMits ?? "" : "";
+  $("t-external-mits").value = task ? task.externalMits ?? "" : "";
   $("completed-date-label").hidden = $("t-status").value !== "Completed";
   $("form-error").hidden = true;
   dlg.showModal();
@@ -129,6 +135,8 @@ $("task-form").addEventListener("submit", async (event) => {
     endDate: $("t-end").value,
     taskStatus: $("t-status").value,
     taskCompletedDate: $("t-completed-date").value,
+    internalMits: $("t-internal-mits").value.trim(),
+    externalMits: $("t-external-mits").value.trim(),
   };
   let error = "";
   if (!data.date) error = "Choose a date.";
@@ -167,6 +175,8 @@ $("file-restore").addEventListener("change", async (event) => {
         startDate: task.startDate || "", endDate: task.endDate || "",
         taskStatus,
         taskCompletedDate: taskStatus === "Completed" ? task.taskCompletedDate || "" : "",
+        internalMits: String(task.internalMits ?? ""),
+        externalMits: String(task.externalMits ?? ""),
       };
     });
     if (!confirm(`Replace your current ${tasks.length} task(s) with ${clean.length} task(s) from this file?`)) return;

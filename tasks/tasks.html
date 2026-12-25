@@ -19,7 +19,7 @@
   </header>
   <main>
     <div class="toolbar task-toolbar">
-      <input id="f-search" type="search" placeholder="Search task or client">
+      <input id="f-search" type="search" placeholder="Search task, client, or MITS">
       <select id="f-status"><option value="">All statuses</option></select>
       <select id="f-client"><option value="">All clients</option></select>
       <span class="spacer"></span>
@@ -30,7 +30,7 @@
     <div class="table-wrap">
       <table id="tasks-table">
         <thead>
-          <tr><th>Date</th><th>Task</th><th>Client</th><th>Start</th><th>End</th><th>Status</th><th>Completed</th><th></th></tr>
+          <tr><th>Date</th><th>Task</th><th>Client</th><th>Start</th><th>End</th><th>Status</th><th>Completed</th><th>Internal MITS</th><th>External MITS</th><th></th></tr>
         </thead>
         <tbody></tbody>
       </table>
@@ -59,6 +59,10 @@
       <label id="completed-date-label" hidden>Completed date
         <input id="t-completed-date" type="date">
       </label>
+      <div class="row2">
+        <label>Internal MITS <input id="t-internal-mits" type="text" maxlength="100"></label>
+        <label>External MITS <input id="t-external-mits" type="text" maxlength="100"></label>
+      </div>
       <p id="form-error" class="error" role="alert" hidden></p>
       <div class="actions">
         <button type="button" id="dlg-cancel" class="ghost">Cancel</button>

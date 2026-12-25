@@ -1,7 +1,8 @@
 .dashboard-panels { align-items: start; }
 .dashboard-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .dashboard-actions { margin: 0; flex-shrink: 0; }
-#dashboard-recent { min-width: 460px; }
+#dashboard-recent { min-width: 680px; }
+.mits-cell { max-width: 180px; overflow-wrap: anywhere; }
 
 @media (max-width: 600px) {
   .dashboard-head { align-items: flex-start; flex-direction: column; }

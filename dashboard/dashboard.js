@@ -56,6 +56,8 @@ function renderDashboard() {
       <td class="name">${esc(task.taskName)}${isOverdue(task) ? '<span class="overdue">Overdue</span>' : ""}</td>
       <td>${badge(task.taskStatus)}</td>
       <td class="muted">${pretty(task.taskCompletedDate)}</td>
+      <td class="mits-cell">${esc(task.internalMits)}</td>
+      <td class="mits-cell">${esc(task.externalMits)}</td>
     </tr>`).join("");
   $("dashboard-empty").hidden = recent.length > 0;
   $("dashboard-recent").hidden = recent.length === 0;

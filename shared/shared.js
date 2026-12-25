@@ -2,7 +2,8 @@
 
 window.TaskTracker = (() => {
   const STATUSES = ["Not Started", "Backlog", "In Progress", "On Hold", "Completed" ];
-  const SHEET_HEADERS = ["id", "date", "createdAt", "taskName", "client", "startDate", "endDate", "taskStatus", "taskCompletedDate"];
+  const SHEET_HEADERS = ["id", "date", "createdAt", "taskName", "client", "startDate", "endDate", "taskStatus", "taskCompletedDate", "internalMits", "externalMits"];
+  const PREVIOUS_SHEET_HEADERS = SHEET_HEADERS.slice(0, 9);
   const LEGACY_SHEET_HEADERS = SHEET_HEADERS.slice(0, 8);
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, "0");
@@ -201,17 +202,21 @@ window.TaskTracker = (() => {
   }
 
   async function readSheetTasks(sheetId) {
-    const result = await sheetsRequest(sheetId, "A:I", { method: "GET" });
+    const result = await sheetsRequest(sheetId, "A:K", { method: "GET" });
     const values = result.values || [];
     if (!values.length) return { tasks: [], rowCount: 0, isCurrentFormat: false };
     const header = values[0].map((cell) => String(cell).trim());
     const isCurrentFormat = SHEET_HEADERS.every((name, index) => header[index] === name);
+    const isPreviousFormat = PREVIOUS_SHEET_HEADERS.every((name, index) => header[index] === name);
     const isLegacyFormat = LEGACY_SHEET_HEADERS.every((name, index) => header[index] === name);
-    if (!isCurrentFormat && !isLegacyFormat) {
+    if (!isCurrentFormat && !isPreviousFormat && !isLegacyFormat) {
       throw new Error(`The first sheet must be empty or have these columns in row 1: ${SHEET_HEADERS.join(", ")}.`);
     }
-    if (!isCurrentFormat && isLegacyFormat && values.some((row) => String(row[8] ?? "").trim() !== "")) {
-      throw new Error("The first sheet has data in column I. Move or back it up before migrating the task completion date column.");
+    const oldColumnCount = isPreviousFormat ? PREVIOUS_SHEET_HEADERS.length : LEGACY_SHEET_HEADERS.length;
+    if (!isCurrentFormat && values.some((row) =>
+      row.slice(oldColumnCount).some((cell) => String(cell).trim() !== ""))) {
+      const firstExtraColumn = String.fromCharCode(65 + oldColumnCount);
+      throw new Error(`The first sheet has data in column ${firstExtraColumn} or later. Move or back it up before adding the MITS columns.`);
     }
     const taskRows = values.slice(1).map((row, index) => ({ row, rowNumber: index + 2 }))
       .filter(({ row }) => row.some((cell) => String(cell).trim() !== ""));
@@ -237,6 +242,8 @@ window.TaskTracker = (() => {
         endDate: String(task.endDate),
         taskStatus: String(task.taskStatus),
         taskCompletedDate: String(task.taskCompletedDate || ""),
+        internalMits: String(task.internalMits ?? ""),
+        externalMits: String(task.externalMits ?? ""),
       };
     });
     return { tasks, rowCount: values.length, isCurrentFormat };
@@ -246,7 +253,7 @@ window.TaskTracker = (() => {
     const values = [SHEET_HEADERS, ...list.map((task) => SHEET_HEADERS.map((field) =>
       field === "id" ? (numericTaskId(task.id) ?? task.id) : task[field] ?? ""))];
     while (values.length < existingRowCount) values.push(Array(SHEET_HEADERS.length).fill(""));
-    await sheetsRequest(sheetId, "A1:I", {
+    await sheetsRequest(sheetId, "A1:K", {
       method: "PUT",
       body: JSON.stringify({ majorDimension: "ROWS", values }),
     });
