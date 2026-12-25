@@ -7,6 +7,16 @@ window.TaskTracker = (() => {
   const LEGACY_SHEET_HEADERS = SHEET_HEADERS.slice(0, 8);
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, "0");
+  function parseCreatedAt(value) {
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) return numeric || 0;
+    const timestamp = Date.parse(String(value ?? ""));
+    return Number.isFinite(timestamp) ? timestamp : 0;
+  }
+  function formatCreatedAt(value) {
+    const timestamp = parseCreatedAt(value);
+    return timestamp > 0 ? new Date(timestamp).toISOString() : "";
+  }
   const numericTaskId = (id) => {
     const text = String(id);
     if (!/^[1-9]\d*$/.test(text)) return null;
@@ -204,7 +214,7 @@ window.TaskTracker = (() => {
   async function readSheetTasks(sheetId) {
     const result = await sheetsRequest(sheetId, "A:K", { method: "GET" });
     const values = result.values || [];
-    if (!values.length) return { tasks: [], rowCount: 0, isCurrentFormat: false };
+    if (!values.length) return { tasks: [], rowCount: 0, isCurrentFormat: false, hasNumericCreatedAt: false };
     const header = values[0].map((cell) => String(cell).trim());
     const isCurrentFormat = SHEET_HEADERS.every((name, index) => header[index] === name);
     const isPreviousFormat = PREVIOUS_SHEET_HEADERS.every((name, index) => header[index] === name);
@@ -220,6 +230,10 @@ window.TaskTracker = (() => {
     }
     const taskRows = values.slice(1).map((row, index) => ({ row, rowNumber: index + 2 }))
       .filter(({ row }) => row.some((cell) => String(cell).trim() !== ""));
+    const hasNumericCreatedAt = taskRows.some(({ row }) => {
+      const value = String(row[2] ?? "").trim();
+      return value !== "" && Number.isFinite(Number(value));
+    });
     const ids = new Set();
     const tasks = taskRows.map(({ row, rowNumber }) => {
       const task = Object.fromEntries(SHEET_HEADERS.map((name, column) => [name, row[column] ?? ""]));
@@ -235,7 +249,7 @@ window.TaskTracker = (() => {
       return {
         id,
         date: String(task.date),
-        createdAt: Number(task.createdAt) || 0,
+        createdAt: parseCreatedAt(task.createdAt),
         taskName: String(task.taskName),
         client: String(task.client),
         startDate: String(task.startDate),
@@ -246,12 +260,14 @@ window.TaskTracker = (() => {
         externalMits: String(task.externalMits ?? ""),
       };
     });
-    return { tasks, rowCount: values.length, isCurrentFormat };
+    return { tasks, rowCount: values.length, isCurrentFormat, hasNumericCreatedAt };
   }
 
   async function writeSheetTasks(sheetId, list, existingRowCount) {
     const values = [SHEET_HEADERS, ...list.map((task) => SHEET_HEADERS.map((field) =>
-      field === "id" ? (numericTaskId(task.id) ?? task.id) : task[field] ?? ""))];
+      field === "id" ? (numericTaskId(task.id) ?? task.id)
+        : field === "createdAt" ? formatCreatedAt(task.createdAt)
+          : task[field] ?? ""))];
     while (values.length < existingRowCount) values.push(Array(SHEET_HEADERS.length).fill(""));
     await sheetsRequest(sheetId, "A1:K", {
       method: "PUT",
@@ -307,7 +323,7 @@ window.TaskTracker = (() => {
       const savedDeletedIds = await store.getDeletedTaskIds();
       const tombstones = new Set([...deletedTaskIds, ...savedDeletedIds]);
       const mergedTasks = assignNumericTaskIds(reconcileTasks(snapshot || [], tasks, sheet.tasks, tombstones));
-      if (!sheet.isCurrentFormat || !sameTaskLists(sheet.tasks, mergedTasks)) {
+      if (!sheet.isCurrentFormat || sheet.hasNumericCreatedAt || !sameTaskLists(sheet.tasks, mergedTasks)) {
         await writeSheetTasks(sheetId, mergedTasks, sheet.rowCount);
       }
       sheetRowCount = mergedTasks.length + 1;

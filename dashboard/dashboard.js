@@ -31,6 +31,7 @@ function renderDashboard() {
     ["main", todayTasks.length, "Tasks today"],
     ["", tasks.length, "All tasks"],
     ["", tasks.filter((task) => task.taskStatus === "Completed").length, "Completed tasks"],
+    ["", tasks.filter((task) => task.taskStatus === "Backlog").length, "Backlog"],
     ["", tasks.filter((task) => task.taskStatus === "In Progress").length, "In progress"],
     ["", overdue, "Overdue"],
   ].map(([style, value, label]) => `<div class="stat ${style}"><b>${value}</b><span>${label}</span></div>`).join("");

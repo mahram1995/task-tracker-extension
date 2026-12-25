@@ -111,6 +111,7 @@ function renderReports() {
     ["main", rows.length, "Total tasks"],
     ["", completionRate + "%", "Completed"],
     ["", count("In Progress"), "In progress"],
+    ["", count("Backlog"), "Backlog"],
     ["", count("Not Started"), "Not started"],
     ["", count("On Hold"), "On hold"],
     ["", overdue, "Overdue"],
@@ -129,9 +130,26 @@ function renderReports() {
     const date = reportDate(task);
     dayMap[date] = (dayMap[date] || 0) + 1;
   });
-  $("r-by-day").innerHTML = bars(Object.entries(dayMap).sort().map(([date, value]) => [
-    pretty(date, { weekday: "short", day: "numeric", month: "short" }), value,
-  ]));
+  const dayEntries = Object.entries(dayMap).sort();
+  let dayColumns;
+  if (rep.type === "monthly") {
+    dayColumns = [dayEntries.slice(0, 10), dayEntries.slice(10, 20), dayEntries.slice(20)];
+  } else {
+    let start = 0;
+    dayColumns = Array.from({ length: 3 }, (_, index) => {
+      const length = Math.floor(dayEntries.length / 3) + (index < dayEntries.length % 3 ? 1 : 0);
+      const column = dayEntries.slice(start, start + length);
+      start += length;
+      return column;
+    });
+  }
+  const filledDayColumns = dayColumns.filter((column) => column.length);
+  $("r-by-day").innerHTML = dayEntries.length
+    ? `<div class="day-columns">${filledDayColumns.map((column) => `
+        <div class="day-column">${bars(column.map(([date, value]) => [
+          pretty(date, { weekday: "short", day: "numeric", month: "short" }), value,
+        ]))}</div>`).join("")}</div>`
+    : bars([]);
 
   const pageRows = rows.slice((reportPage - 1) * PAGE_SIZE, reportPage * PAGE_SIZE);
   $("r-table").querySelector("tbody").innerHTML = pageRows.map((task) => `

@@ -6,3 +6,12 @@
 #r-table td:nth-child(2) { max-width: 260px; }
 #r-table td.name { min-width: 220px; overflow-wrap: anywhere; }
 .mits-cell { max-width: 180px; overflow-wrap: anywhere; }
+.day-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.day-column .bar-row { grid-template-columns: minmax(80px, 110px) minmax(20px, 1fr) 24px; gap: 6px; }
+
+@media (max-width: 800px) {
+  .day-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .day-columns { grid-template-columns: 1fr; }
+}
