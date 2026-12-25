@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Task details · Daily Task Tracker</title>
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="details.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Task log</h1>
+    <nav class="tabs" aria-label="Main navigation">
+      <a class="tab" href="../dashboard/dashboard.html">Dashboard</a>
+      <a class="tab active" href="tasks.html" aria-current="page">Tasks</a>
+      <a class="tab" href="../reports/reports.html">Reports</a>
+      <a class="tab" href="../settings/settings.html">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="detail-toolbar">
+      <a class="button-link" href="tasks.html">Back to tasks</a>
+    </div>
+    <div id="task-not-found" class="empty" hidden>Task not found. Return to the Tasks page and select a task.</div>
+    <div id="task-detail-content" hidden>
+      <div class="report-head">
+        <h2 id="task-detail-title"></h2>
+        <p id="task-detail-date"></p>
+      </div>
+      <section class="panel">
+        <h3>Task details</h3>
+        <dl id="task-properties" class="task-properties"></dl>
+      </section>
+      <section class="panel">
+        <h3>Notes</h3>
+        <p id="notes-status" class="notes-status" role="status" aria-live="polite"></p>
+        <p id="notes-empty" class="muted-note" hidden>No notes added yet.</p>
+        <div id="notes-list" class="notes-list"></div>
+        <form id="note-form">
+          <label for="note-text">Add a note</label>
+          <textarea id="note-text" rows="4" maxlength="4000" required placeholder="Write a note about this task"></textarea>
+          <div class="actions">
+            <button type="submit" class="primary">Add note</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="../shared/shared.js"></script>
+  <script src="details.js"></script>
+</body>
+</html>

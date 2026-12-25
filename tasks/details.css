@@ -1,0 +1,31 @@
+.detail-toolbar { margin-bottom: 16px; }
+.task-properties {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 20px; margin: 0;
+}
+.task-properties div { min-width: 0; }
+.task-properties dt { color: var(--muted); font-size: 12px; }
+.task-properties dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+#note-form { display: grid; gap: 8px; }
+#note-form label { font-weight: 600; }
+#note-text {
+  width: 100%; min-height: 100px; padding: 10px; resize: vertical;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+#note-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.notes-status { margin: 0 0 10px; color: var(--muted); }
+.notes-status.error { color: var(--danger); }
+.notes-list { display: grid; gap: 10px; margin-top: 16px; }
+.note-item { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.note-item time { color: var(--muted); font-size: 12px; }
+.note-item p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.note-actions button, .note-edit-form button { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.note-edit-form { display: grid; gap: 8px; margin-top: 8px; }
+.note-edit-form textarea {
+  width: 100%; min-height: 90px; padding: 10px; resize: vertical;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.note-edit-form textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

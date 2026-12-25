@@ -5,6 +5,7 @@ window.TaskTracker = (() => {
   const SHEET_HEADERS = ["id", "date", "createdAt", "taskName", "client", "startDate", "endDate", "taskStatus", "taskCompletedDate", "internalMits", "externalMits"];
   const PREVIOUS_SHEET_HEADERS = SHEET_HEADERS.slice(0, 9);
   const LEGACY_SHEET_HEADERS = SHEET_HEADERS.slice(0, 8);
+  const NOTE_HEADERS = ["taskId", "noteDate", "note", "noteId"];
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, "0");
   function parseCreatedAt(value) {
@@ -54,7 +55,9 @@ window.TaskTracker = (() => {
   const hasChrome = typeof chrome !== "undefined" && chrome.storage && chrome.storage.local;
   const listeners = new Set();
   let tasks = [];
+  let taskNotes = [];
   let googleSheetId = "";
+  let notesSheetReadyId = "";
   let sheetRowCount = 0;
   let deletedTaskIds = new Set();
   let sheetsReady = false;
@@ -67,6 +70,13 @@ window.TaskTracker = (() => {
     async get() {
       if (hasChrome) return (await chrome.storage.local.get("tasks")).tasks || [];
       return JSON.parse(localStorage.getItem("tasks") || "[]");
+    },
+    async getTaskNotes() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("taskNotes");
+        return Array.isArray(data.taskNotes) ? data.taskNotes : [];
+      }
+      return JSON.parse(localStorage.getItem("taskNotes") || "[]");
     },
     async getSheetId() {
       if (!hasChrome) return "";
@@ -94,6 +104,10 @@ window.TaskTracker = (() => {
     async set(list) {
       if (hasChrome) await chrome.storage.local.set({ tasks: list });
       else localStorage.setItem("tasks", JSON.stringify(list));
+    },
+    async setTaskNotes(list) {
+      if (hasChrome) await chrome.storage.local.set({ taskNotes: list });
+      else localStorage.setItem("taskNotes", JSON.stringify(list));
     },
   };
 
@@ -184,14 +198,14 @@ window.TaskTracker = (() => {
     });
   }
 
-  async function sheetsRequest(sheetId, range, options) {
+  async function sheetsApiRequest(sheetId, path, options) {
     sheetRequestCount++;
-    updateSheetLoader(options && options.method === "PUT" ? "Saving data to Google Sheets…" : "Loading data from Google Sheets…");
+    updateSheetLoader(options && options.method !== "GET" ? "Saving data to Google Sheets…" : "Loading data from Google Sheets…");
     try {
       const token = await getGoogleToken(false);
-      const { apiSuffix, ...fetchOptions } = options || {};
-      const query = fetchOptions.method === "PUT" ? "?valueInputOption=RAW" : "";
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(range)}${apiSuffix || ""}${query}`;
+      const { apiSuffix, querySuffix, ...fetchOptions } = options || {};
+      const query = querySuffix || (fetchOptions.method === "PUT" ? "?valueInputOption=RAW" : "");
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}${path}${apiSuffix || ""}${query}`;
       const response = await fetch(url, {
         ...fetchOptions,
         headers: {
@@ -209,6 +223,105 @@ window.TaskTracker = (() => {
       sheetRequestCount--;
       updateSheetLoader("");
     }
+  }
+
+  function sheetsRequest(sheetId, range, options) {
+    return sheetsApiRequest(sheetId, `/values/${encodeURIComponent(range)}`, options);
+  }
+
+  async function sheetTitles(sheetId) {
+    const fields = encodeURIComponent("sheets.properties(title)");
+    const result = await sheetsApiRequest(sheetId, "", { method: "GET", querySuffix: `?fields=${fields}` });
+    return (result.sheets || []).map((sheet) => sheet.properties && sheet.properties.title).filter(Boolean);
+  }
+
+  async function ensureTaskNotesSheet(sheetId) {
+    if (notesSheetReadyId === sheetId) return;
+    let titles = await sheetTitles(sheetId);
+    if (!titles.includes("task_notes")) {
+      try {
+        await sheetsApiRequest(sheetId, ":batchUpdate", {
+          method: "POST",
+          body: JSON.stringify({ requests: [{ addSheet: { properties: { title: "task_notes" } } }] }),
+        });
+      } catch (error) {
+        titles = await sheetTitles(sheetId);
+        if (!titles.includes("task_notes")) throw error;
+      }
+    }
+    notesSheetReadyId = sheetId;
+  }
+
+  async function getTaskNotesSheetId(sheetId) {
+    const fields = encodeURIComponent("sheets.properties(sheetId,title)");
+    const result = await sheetsApiRequest(sheetId, "", { method: "GET", querySuffix: `?fields=${fields}` });
+    const sheet = (result.sheets || []).find((item) => item.properties && item.properties.title === "task_notes");
+    if (!sheet) throw new Error("task_notes sheet was not found in the connected spreadsheet.");
+    return sheet.properties.sheetId;
+  }
+
+  async function readSheetTaskNotes(sheetId) {
+    const result = await sheetsRequest(sheetId, "'task_notes'!A:D", { method: "GET" });
+    const values = result.values || [];
+    if (!values.length) {
+      await sheetsRequest(sheetId, "'task_notes'!A1:D", {
+        method: "PUT",
+        body: JSON.stringify({ majorDimension: "ROWS", values: [NOTE_HEADERS] }),
+      });
+      return [];
+    }
+    const header = values[0].map((cell) => String(cell).trim());
+    if (!NOTE_HEADERS.every((name, index) => header[index] === name)) {
+      throw new Error(`task_notes sheet must have these columns in row 1: ${NOTE_HEADERS.join(", ")}.`);
+    }
+    const noteRows = values.slice(1).map((row, index) => ({ row, rowNumber: index + 2 }))
+      .filter(({ row }) => row.some((cell) => String(cell).trim() !== ""));
+    const ids = new Set();
+    return noteRows.map(({ row, rowNumber }) => {
+      const [taskId, noteDate, note, noteId] = row.map((cell) => String(cell ?? ""));
+      if (!noteId || !taskId || !noteDate || !note.trim()) {
+        throw new Error(`task_notes sheet has an incomplete note on row ${rowNumber}. Fix it before syncing.`);
+      }
+      if (ids.has(noteId)) throw new Error(`task_notes sheet has a duplicate note ID on row ${rowNumber}. Fix it before syncing.`);
+      ids.add(noteId);
+      return { noteId, taskId, noteDate, note, rowNumber, synced: true };
+    });
+  }
+
+  async function appendSheetTaskNote(sheetId, note) {
+    await sheetsRequest(sheetId, "'task_notes'!A:D", {
+      method: "POST",
+      apiSuffix: ":append",
+      querySuffix: "?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+      body: JSON.stringify({
+        majorDimension: "ROWS",
+        values: [[note.taskId, note.noteDate, note.note, note.noteId]],
+      }),
+    });
+  }
+
+  async function updateSheetTaskNote(sheetId, note, rowNumber) {
+    await sheetsRequest(sheetId, `'task_notes'!A${rowNumber}:D${rowNumber}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        majorDimension: "ROWS",
+        values: [[note.taskId, note.noteDate, note.note, note.noteId]],
+      }),
+    });
+  }
+
+  async function deleteSheetTaskNotes(sheetId, rowNumbers) {
+    if (!rowNumbers.length) return;
+    const sheetNumericId = await getTaskNotesSheetId(sheetId);
+    const requests = rowNumbers.sort((first, second) => second - first).map((rowNumber) => ({
+      deleteDimension: {
+        range: { sheetId: sheetNumericId, dimension: "ROWS", startIndex: rowNumber - 1, endIndex: rowNumber },
+      },
+    }));
+    await sheetsApiRequest(sheetId, ":batchUpdate", {
+      method: "POST",
+      body: JSON.stringify({ requests }),
+    });
   }
 
   async function readSheetTasks(sheetId) {
@@ -344,6 +457,106 @@ window.TaskTracker = (() => {
     }
   }
 
+  async function syncTaskNotes() {
+    await ensureTaskNotesSheet(googleSheetId);
+    const remoteNotes = await readSheetTaskNotes(googleSheetId);
+    const notesById = new Map(remoteNotes.map((note) => [note.noteId, note]));
+    taskNotes.forEach((note) => {
+      if (!note.synced || note.deleted) {
+        const remoteNote = notesById.get(note.noteId);
+        notesById.set(note.noteId, { ...note, rowNumber: remoteNote && remoteNote.rowNumber });
+      }
+    });
+    taskNotes = [...notesById.values()];
+    await store.setTaskNotes(taskNotes);
+
+    for (const note of taskNotes) {
+      if (note.synced || note.deleted) continue;
+      const remoteNote = remoteNotes.find((item) => item.noteId === note.noteId);
+      if (remoteNote) await updateSheetTaskNote(googleSheetId, note, remoteNote.rowNumber);
+      else await appendSheetTaskNote(googleSheetId, note);
+      note.synced = true;
+      await store.setTaskNotes(taskNotes);
+    }
+
+    const deletedRows = taskNotes
+      .filter((note) => note.deleted)
+      .map((note) => notesById.get(note.noteId))
+      .filter(Boolean)
+      .map((note) => note.rowNumber)
+      .filter(Boolean);
+    await deleteSheetTaskNotes(googleSheetId, deletedRows);
+    taskNotes = taskNotes.filter((note) => !note.deleted);
+    await store.setTaskNotes(taskNotes);
+  }
+
+  async function loadTaskNotes() {
+    taskNotes = await store.getTaskNotes();
+    if (googleSheetId && sheetsReady) await syncTaskNotes();
+    return taskNotes.filter((note) => !note.deleted);
+  }
+
+  async function addTaskNote(taskId, text) {
+    const content = String(text ?? "").trim();
+    if (!content) throw new Error("Enter a note before saving.");
+    taskNotes = await store.getTaskNotes();
+    const note = {
+      noteId: crypto.randomUUID(),
+      taskId: String(taskId),
+      noteDate: today(),
+      note: content,
+      synced: false,
+    };
+    taskNotes.push(note);
+    await store.setTaskNotes(taskNotes);
+    if (!googleSheetId || !sheetsReady) return { synced: false };
+
+    try {
+      await syncTaskNotes();
+      return { synced: true };
+    } catch (error) {
+      console.error("Task note sync failed:", error);
+      return { synced: false, error };
+    }
+  }
+
+  async function updateTaskNote(noteId, text) {
+    const content = String(text ?? "").trim();
+    if (!content) throw new Error("Enter a note before saving.");
+    taskNotes = await store.getTaskNotes();
+    const note = taskNotes.find((item) => item.noteId === noteId && !item.deleted);
+    if (!note) throw new Error("This note could not be found.");
+    note.note = content;
+    note.synced = false;
+    await store.setTaskNotes(taskNotes);
+    if (!googleSheetId || !sheetsReady) return { synced: false };
+
+    try {
+      await syncTaskNotes();
+      return { synced: true };
+    } catch (error) {
+      console.error("Task note update failed:", error);
+      return { synced: false, error };
+    }
+  }
+
+  async function deleteTaskNote(noteId) {
+    taskNotes = await store.getTaskNotes();
+    const note = taskNotes.find((item) => item.noteId === noteId && !item.deleted);
+    if (!note) throw new Error("This note could not be found.");
+    note.deleted = true;
+    await store.setTaskNotes(taskNotes);
+    if (!googleSheetId || !sheetsReady) return { synced: false };
+
+    try {
+      await syncTaskNotes();
+      return { synced: true };
+    } catch (error) {
+      console.error("Task note deletion failed:", error);
+      return { synced: false, error };
+    }
+  }
+
   function bindSyncControls() {
     if (!$("btn-connect-sheet") || !$("btn-sync-sheet")) return;
     $("btn-connect-sheet").addEventListener("click", async () => {
@@ -378,6 +591,7 @@ window.TaskTracker = (() => {
     initialized = true;
     bindSyncControls();
     tasks = await store.get();
+    taskNotes = await store.getTaskNotes();
     googleSheetId = await store.getSheetId();
     deletedTaskIds = new Set(await store.getDeletedTaskIds());
     if (googleSheetId) {
@@ -416,6 +630,18 @@ window.TaskTracker = (() => {
 
   async function saveTasks(nextTasks) {
     const retainedIds = new Set(nextTasks.map((task) => task.id));
+    const removedTasks = tasks.filter((task) => !retainedIds.has(task.id));
+    if (removedTasks.length) {
+      if (googleSheetId && !sheetsReady) {
+        throw new Error("Reconnect to Google Sheets to verify task notes before deleting tasks.");
+      }
+      await loadTaskNotes();
+      const tasksWithNotes = removedTasks.filter((task) =>
+        taskNotes.some((note) => !note.deleted && String(note.taskId) === String(task.id)));
+      if (tasksWithNotes.length) {
+        throw new Error("Tasks with notes cannot be deleted. Delete their notes first.");
+      }
+    }
     tasks.forEach((task) => {
       if (!retainedIds.has(task.id)) deletedTaskIds.add(task.id);
     });
@@ -429,5 +655,11 @@ window.TaskTracker = (() => {
     nextTaskId, assignNumericTaskIds, updatePagination,
     pretty, dayCount, esc, isOverdue, badge, toast, download,
     init, subscribe, getTasks: () => tasks.slice(), saveTasks,
+    loadTaskNotes, getTaskNotesForTask: (taskId) =>
+      taskNotes.filter((note) => !note.deleted && String(note.taskId) === String(taskId)),
+    hasTaskNotes: (taskId) => taskNotes.some((note) =>
+      !note.deleted && String(note.taskId) === String(taskId)),
+    addTaskNote, updateTaskNote, deleteTaskNote,
+    isGoogleSheetsReady: () => Boolean(googleSheetId && sheetsReady),
   };
 })();

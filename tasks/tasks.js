@@ -6,6 +6,7 @@ const PAGE_SIZE = 15;
 let tasks = [];
 let editingId = null;
 let taskPage = 1;
+let taskNotesReady = false;
 const dlg = $("dlg");
 
 function fillStatusSelects() {
@@ -44,7 +45,13 @@ function renderTasks() {
   taskPage = Math.min(taskPage, pageCount);
   const pageRows = rows.slice((taskPage - 1) * PAGE_SIZE, taskPage * PAGE_SIZE);
 
-  $("tasks-table").querySelector("tbody").innerHTML = pageRows.map((task) => `
+  $("tasks-table").querySelector("tbody").innerHTML = pageRows.map((task) => {
+    const noteExists = TaskTracker.hasTaskNotes(task.id);
+    const cannotDelete = !taskNotesReady || noteExists;
+    const deleteTitle = noteExists
+      ? "Delete the task's notes before deleting this task."
+      : "Task notes could not be verified.";
+    return `
     <tr>
       <td>${pretty(task.date)}</td>
       <td class="name">${esc(task.taskName)}${isOverdue(task) ? '<span class="overdue">Overdue</span>' : ""}</td>
@@ -56,10 +63,12 @@ function renderTasks() {
       <td class="mits-cell">${esc(task.internalMits)}</td>
       <td class="mits-cell">${esc(task.externalMits)}</td>
       <td class="act">
+        <button class="ghost" data-act="details" data-id="${task.id}">Details</button>
         <button class="ghost" data-act="edit" data-id="${task.id}">Edit</button>
-        <button class="ghost danger" data-act="del" data-id="${task.id}">Delete</button>
+        <button class="ghost danger" data-act="del" data-id="${task.id}" ${cannotDelete ? `disabled title="${deleteTitle}"` : ""}>Delete</button>
       </td>
-    </tr>`).join("");
+    </tr>`;
+  }).join("");
 
   const empty = $("tasks-empty");
   empty.hidden = rows.length > 0;
@@ -118,10 +127,18 @@ $("tasks-table").addEventListener("click", async (event) => {
   if (!button) return;
   const task = tasks.find((item) => String(item.id) === button.dataset.id);
   if (!task) return;
+  if (button.dataset.act === "details") {
+    window.location.href = `details.html?id=${encodeURIComponent(task.id)}`;
+    return;
+  }
   if (button.dataset.act === "edit") openDialog(task);
   if (button.dataset.act === "del" && confirm(`Delete "${task.taskName}"?`)) {
-    const synced = await TaskTracker.saveTasks(tasks.filter((item) => item.id !== task.id));
-    toast(synced ? "Task deleted" : "Deleted locally; Google Sheets sync failed.");
+    try {
+      const synced = await TaskTracker.saveTasks(tasks.filter((item) => item.id !== task.id));
+      toast(synced ? "Task deleted" : "Deleted locally; Google Sheets sync failed.");
+    } catch (error) {
+      toast(error.message);
+    }
   }
 });
 
@@ -164,26 +181,32 @@ $("file-restore").addEventListener("change", async (event) => {
   const file = event.target.files[0];
   event.target.value = "";
   if (!file) return;
+  let list;
   try {
-    const list = JSON.parse(await file.text());
+    list = JSON.parse(await file.text());
     if (!Array.isArray(list)) throw new Error();
-    const clean = list.filter((task) => task && task.taskName && task.date).map((task) => {
-      const taskStatus = STATUSES.includes(task.taskStatus) ? task.taskStatus : "Not Started";
-      return {
-        id: task.id || crypto.randomUUID(), createdAt: task.createdAt || Date.now(),
-        date: task.date, taskName: String(task.taskName), client: task.client || "",
-        startDate: task.startDate || "", endDate: task.endDate || "",
-        taskStatus,
-        taskCompletedDate: taskStatus === "Completed" ? task.taskCompletedDate || "" : "",
-        internalMits: String(task.internalMits ?? ""),
-        externalMits: String(task.externalMits ?? ""),
-      };
-    });
-    if (!confirm(`Replace your current ${tasks.length} task(s) with ${clean.length} task(s) from this file?`)) return;
-    const synced = await TaskTracker.saveTasks(TaskTracker.assignNumericTaskIds(clean, tasks));
-    toast(synced ? "Backup restored" : "Restored locally; Google Sheets sync failed.");
   } catch {
     toast("That file isn't a valid backup");
+    return;
+  }
+  const clean = list.filter((task) => task && task.taskName && task.date).map((task) => {
+    const taskStatus = STATUSES.includes(task.taskStatus) ? task.taskStatus : "Not Started";
+    return {
+      id: task.id || crypto.randomUUID(), createdAt: task.createdAt || Date.now(),
+      date: task.date, taskName: String(task.taskName), client: task.client || "",
+      startDate: task.startDate || "", endDate: task.endDate || "",
+      taskStatus,
+      taskCompletedDate: taskStatus === "Completed" ? task.taskCompletedDate || "" : "",
+      internalMits: String(task.internalMits ?? ""),
+      externalMits: String(task.externalMits ?? ""),
+    };
+  });
+  if (!confirm(`Replace your current ${tasks.length} task(s) with ${clean.length} task(s) from this file?`)) return;
+  try {
+    const synced = await TaskTracker.saveTasks(TaskTracker.assignNumericTaskIds(clean, tasks));
+    toast(synced ? "Backup restored" : "Restored locally; Google Sheets sync failed.");
+  } catch (error) {
+    toast(error.message);
   }
 });
 
@@ -191,6 +214,13 @@ $("file-restore").addEventListener("change", async (event) => {
   fillStatusSelects();
   await TaskTracker.init();
   tasks = TaskTracker.getTasks();
+  try {
+    await TaskTracker.loadTaskNotes();
+    taskNotesReady = true;
+  } catch (error) {
+    console.error("Could not verify task notes:", error);
+    toast(`Task deletion is disabled because notes could not be verified: ${error.message}`);
+  }
   TaskTracker.subscribe((updatedTasks) => {
     tasks = updatedTasks;
     taskPage = 1;
