@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reports · Daily Task Tracker</title>
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="reports.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Task log</h1>
+    <nav class="tabs" aria-label="Main navigation">
+      <a class="tab" href="../dashboard/dashboard.html">Dashboard</a>
+      <a class="tab" href="../tasks/tasks.html">Tasks</a>
+      <a class="tab active" href="reports.html" aria-current="page">Reports</a>
+      <a class="tab" href="../settings/settings.html">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="toolbar report-toolbar">
+      <div class="seg" id="r-type">
+        <button data-type="daily" class="on">Daily</button>
+        <button data-type="weekly">Weekly</button>
+        <button data-type="monthly">Monthly</button>
+        <button data-type="custom">Custom</button>
+      </div>
+      <div class="nav" id="r-nav">
+        <button id="r-prev" class="ghost" aria-label="Previous">&lsaquo;</button>
+        <input id="r-anchor" type="date">
+        <button id="r-next" class="ghost" aria-label="Next">&rsaquo;</button>
+        <button id="r-today" class="ghost">Today</button>
+      </div>
+      <div class="nav" id="r-custom" hidden>
+        <input id="r-from" type="date"> <span>to</span> <input id="r-to" type="date">
+      </div>
+      <label for="r-match">Report by</label>
+      <select id="r-match" title="Choose which task date to report on">
+        <option value="date">Task date</option>
+        <option value="completion">Completion date</option>
+        <option value="overlap">Match by start–end overlap</option>
+      </select>
+      <span class="spacer"></span>
+      <button id="r-csv" class="ghost">Export CSV</button>
+      <button id="r-print" class="ghost">Print</button>
+    </div>
+    <div class="report-head">
+      <h2 id="r-title"></h2>
+      <p id="r-range"></p>
+    </div>
+    <div class="stats" id="r-stats"></div>
+    <div class="cols">
+      <div class="panel"><h3>By status</h3><div id="r-by-status"></div></div>
+      <div class="panel"><h3>By client</h3><div id="r-by-client"></div></div>
+    </div>
+    <div class="panel" id="r-days-panel"><h3>By day</h3><div id="r-by-day"></div></div>
+    <div class="table-wrap">
+      <table id="r-table">
+        <thead><tr><th>Task date</th><th>Task</th><th>Client</th><th>Start</th><th>End</th><th>Days</th><th>Status</th><th>Completed date</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div id="r-empty" class="empty" hidden>No tasks in this period.</div>
+    </div>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="../shared/shared.js"></script>
+  <script src="reports.js"></script>
+</body>
+</html>

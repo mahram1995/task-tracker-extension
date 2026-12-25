@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · Daily Task Tracker</title>
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Task log</h1>
+    <nav class="tabs" aria-label="Main navigation">
+      <a class="tab active" href="dashboard.html" aria-current="page">Dashboard</a>
+      <a class="tab" href="../tasks/tasks.html">Tasks</a>
+      <a class="tab" href="../reports/reports.html">Reports</a>
+      <a class="tab" href="../settings/settings.html">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="report-head dashboard-head">
+      <div>
+        <h2>Dashboard</h2>
+        <p id="dashboard-date"></p>
+      </div>
+      <div class="toolbar dashboard-actions">
+        <a class="button-link primary" href="../tasks/tasks.html">Manage tasks</a>
+        <a class="button-link" href="../reports/reports.html">Open reports</a>
+      </div>
+    </div>
+    <div class="stats" id="dashboard-stats"></div>
+    <div class="cols dashboard-panels">
+      <section class="panel">
+        <h3>Tasks by status</h3>
+        <div id="dashboard-status"></div>
+      </section>
+      <section class="panel">
+        <h3>Tasks by client</h3>
+        <div id="dashboard-client"></div>
+      </section>
+    </div>
+    <div class="panel">
+      <h3>Recent tasks</h3>
+      <div class="table-wrap">
+        <table id="dashboard-recent">
+          <thead><tr><th>Date</th><th>Task</th><th>Status</th><th>Completed</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="dashboard-empty" class="empty" hidden>No tasks yet.</div>
+      </div>
+    </div>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="../shared/shared.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

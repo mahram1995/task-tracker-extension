@@ -1,0 +1,174 @@
+"use strict";
+
+const { STATUSES, $, today, pretty, esc, isOverdue, badge, toast, download } = TaskTracker;
+const ADD_CLIENT_VALUE = "__add_new_client__";
+let tasks = [];
+let editingId = null;
+const dlg = $("dlg");
+
+function fillStatusSelects() {
+  $("f-status").innerHTML = `<option value="">All statuses</option>` + STATUSES.map((status) => `<option>${status}</option>`).join("");
+  $("t-status").innerHTML = STATUSES.map((status) => `<option>${status}</option>`).join("");
+  refreshClientLists();
+}
+
+function refreshClientLists() {
+  const clients = [...new Set(tasks.map((task) => task.client).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const filterClient = $("f-client").value;
+  const taskClient = $("t-client").value;
+  $("f-client").innerHTML = `<option value="">All clients</option>` +
+    clients.map((client) => `<option value="${esc(client)}">${esc(client)}</option>`).join("");
+  $("t-client").innerHTML = `<option value="">No client</option>` +
+    clients.map((client) => `<option value="${esc(client)}">${esc(client)}</option>`).join("") +
+    `<option value="${ADD_CLIENT_VALUE}">Add new client…</option>`;
+  if (clients.includes(filterClient)) $("f-client").value = filterClient;
+  if (clients.includes(taskClient) || taskClient === ADD_CLIENT_VALUE) $("t-client").value = taskClient;
+}
+
+const byNewest = (a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0);
+
+function renderTasks() {
+  refreshClientLists();
+  const query = $("f-search").value.trim().toLowerCase();
+  const status = $("f-status").value;
+  const client = $("f-client").value;
+  const rows = tasks
+    .filter((task) => (!status || task.taskStatus === status) && (!client || task.client === client) &&
+      (!query || task.taskName.toLowerCase().includes(query) || (task.client || "").toLowerCase().includes(query)))
+    .sort(byNewest);
+
+  $("tasks-table").querySelector("tbody").innerHTML = rows.map((task) => `
+    <tr>
+      <td>${pretty(task.date)}</td>
+      <td class="name">${esc(task.taskName)}${isOverdue(task) ? '<span class="overdue">Overdue</span>' : ""}</td>
+      <td>${esc(task.client) || '<span class="muted">—</span>'}</td>
+      <td class="muted">${pretty(task.startDate)}</td>
+      <td class="muted">${pretty(task.endDate)}</td>
+      <td>${badge(task.taskStatus)}</td>
+      <td class="muted">${pretty(task.taskCompletedDate)}</td>
+      <td class="act">
+        <button class="ghost" data-act="edit" data-id="${task.id}">Edit</button>
+        <button class="ghost danger" data-act="del" data-id="${task.id}">Delete</button>
+      </td>
+    </tr>`).join("");
+
+  const empty = $("tasks-empty");
+  empty.hidden = rows.length > 0;
+  empty.textContent = tasks.length ? "No tasks match your filters." : "No tasks yet. Select Add task to log your first one.";
+}
+
+function openDialog(task) {
+  editingId = task ? task.id : null;
+  $("dlg-title").textContent = task ? "Edit task" : "Add task";
+  $("t-date").value = task ? task.date : today();
+  $("t-name").value = task ? task.taskName : "";
+  $("t-client").value = task ? task.client : "";
+  $("t-client-new").value = "";
+  $("t-client-new").hidden = true;
+  $("t-client-new").required = false;
+  $("t-start").value = task ? task.startDate : "";
+  $("t-end").value = task ? task.endDate : "";
+  $("t-status").value = task ? task.taskStatus : "Not Started";
+  $("t-completed-date").value = task ? task.taskCompletedDate || "" : "";
+  $("completed-date-label").hidden = $("t-status").value !== "Completed";
+  $("form-error").hidden = true;
+  dlg.showModal();
+  $("t-name").focus();
+}
+
+["f-search", "f-status", "f-client"].forEach((id) => $(id).addEventListener("input", renderTasks));
+$("btn-add").addEventListener("click", () => openDialog(null));
+$("dlg-cancel").addEventListener("click", () => dlg.close());
+$("t-client").addEventListener("change", () => {
+  const addNew = $("t-client").value === ADD_CLIENT_VALUE;
+  $("t-client-new").hidden = !addNew;
+  $("t-client-new").required = addNew;
+  if (addNew) $("t-client-new").focus();
+  else $("t-client-new").value = "";
+});
+$("t-status").addEventListener("change", () => {
+  const completed = $("t-status").value === "Completed";
+  $("completed-date-label").hidden = !completed;
+  $("t-completed-date").value = completed ? ($("t-completed-date").value || today()) : "";
+});
+
+$("tasks-table").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-act]");
+  if (!button) return;
+  const task = tasks.find((item) => item.id === button.dataset.id);
+  if (!task) return;
+  if (button.dataset.act === "edit") openDialog(task);
+  if (button.dataset.act === "del" && confirm(`Delete "${task.taskName}"?`)) {
+    const synced = await TaskTracker.saveTasks(tasks.filter((item) => item.id !== task.id));
+    toast(synced ? "Task deleted" : "Deleted locally; Google Sheets sync failed.");
+  }
+});
+
+$("task-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const data = {
+    date: $("t-date").value,
+    taskName: $("t-name").value.trim(),
+    client: $("t-client").value === ADD_CLIENT_VALUE ? $("t-client-new").value.trim() : $("t-client").value,
+    startDate: $("t-start").value,
+    endDate: $("t-end").value,
+    taskStatus: $("t-status").value,
+    taskCompletedDate: $("t-completed-date").value,
+  };
+  let error = "";
+  if (!data.date) error = "Choose a date.";
+  else if (!data.taskName) error = "Enter a task name.";
+  else if (data.startDate && data.endDate && data.endDate < data.startDate) error = "End date can't be before the start date.";
+  if (error) { $("form-error").textContent = error; $("form-error").hidden = false; return; }
+
+  const wasEditing = Boolean(editingId);
+  let nextTasks;
+  if (editingId) {
+    nextTasks = tasks.map((task) => task.id === editingId ? { ...task, ...data } : task);
+  } else {
+    nextTasks = [...tasks, { id: crypto.randomUUID(), createdAt: Date.now(), ...data }];
+  }
+  const synced = await TaskTracker.saveTasks(nextTasks);
+  dlg.close();
+  toast(synced ? (wasEditing ? "Task updated" : "Task added") : "Saved locally; Google Sheets sync failed.");
+});
+
+$("btn-backup").addEventListener("click", () => {
+  download(`task-backup-${today()}.json`, JSON.stringify(tasks, null, 2), "application/json");
+});
+
+$("file-restore").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    const list = JSON.parse(await file.text());
+    if (!Array.isArray(list)) throw new Error();
+    const clean = list.filter((task) => task && task.taskName && task.date).map((task) => {
+      const taskStatus = STATUSES.includes(task.taskStatus) ? task.taskStatus : "Not Started";
+      return {
+        id: task.id || crypto.randomUUID(), createdAt: task.createdAt || Date.now(),
+        date: task.date, taskName: String(task.taskName), client: task.client || "",
+        startDate: task.startDate || "", endDate: task.endDate || "",
+        taskStatus,
+        taskCompletedDate: taskStatus === "Completed" ? task.taskCompletedDate || "" : "",
+      };
+    });
+    if (!confirm(`Replace your current ${tasks.length} task(s) with ${clean.length} task(s) from this file?`)) return;
+    const synced = await TaskTracker.saveTasks(clean);
+    toast(synced ? "Backup restored" : "Restored locally; Google Sheets sync failed.");
+  } catch {
+    toast("That file isn't a valid backup");
+  }
+});
+
+(async function initTasksPage() {
+  fillStatusSelects();
+  await TaskTracker.init();
+  tasks = TaskTracker.getTasks();
+  TaskTracker.subscribe((updatedTasks) => {
+    tasks = updatedTasks;
+    renderTasks();
+  });
+  renderTasks();
+})();

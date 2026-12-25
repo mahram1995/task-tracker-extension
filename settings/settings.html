@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · Daily Task Tracker</title>
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Task log</h1>
+    <nav class="tabs" aria-label="Main navigation">
+      <a class="tab" href="../dashboard/dashboard.html">Dashboard</a>
+      <a class="tab" href="../tasks/tasks.html">Tasks</a>
+      <a class="tab" href="../reports/reports.html">Reports</a>
+      <a class="tab active" href="settings.html" aria-current="page">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="report-head">
+      <h2>Google Sheets sync</h2>
+      <p>Connect or sync the spreadsheet used by Tasks, Dashboard, and Reports.</p>
+    </div>
+    <section class="sync-panel settings-sync-panel" aria-label="Google Sheets connection">
+      <div class="sync-copy">
+        <strong id="sync-status">Tasks are stored on this device.</strong>
+        <span>First connection merges existing tasks; for matching IDs, your local task is kept.</span>
+      </div>
+      <input id="sheet-id" type="text" aria-label="Google spreadsheet URL or ID" placeholder="Paste Google Sheet URL or ID">
+      <button id="btn-connect-sheet" class="ghost">Connect Google Sheet</button>
+      <button id="btn-sync-sheet" class="ghost" hidden>Sync now</button>
+    </section>
+    <section class="panel settings-help">
+      <h3>About sync</h3>
+      <p>Tasks are kept in local storage as an offline cache and synchronized with the connected Google Sheet. Deletions are sent only when you delete a task in the extension.</p>
+    </section>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="../shared/shared.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>
