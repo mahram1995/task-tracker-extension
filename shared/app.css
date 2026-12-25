@@ -39,6 +39,7 @@ body {
 }
 .top {
   display: flex; align-items: center; gap: 32px;
+  flex-wrap: wrap;
   padding: 6px 28px; background: var(--accent); border-bottom: 1px solid var(--line);
   position: sticky; top: 0; z-index: 5;
 }
@@ -47,7 +48,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
 .top .tab { padding-top: 6px; padding-bottom: 6px; }
 .top .tab:hover { background: color-mix(in srgb, var(--accent-ink) 12%, transparent); }
 .top .tab.active { background: color-mix(in srgb, var(--accent-ink) 20%, transparent); color: var(--accent-ink); }
-.tabs { display: flex; gap: 4px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .tab { border: 0; background: none; padding: 8px 14px; border-radius: 8px; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
 .tab:hover { background: var(--bg); }
 .tab.active { background: var(--accent-soft); color: var(--accent); }

@@ -6,6 +6,12 @@ window.TaskTracker = (() => {
   const PREVIOUS_SHEET_HEADERS = SHEET_HEADERS.slice(0, 9);
   const LEGACY_SHEET_HEADERS = SHEET_HEADERS.slice(0, 8);
   const NOTE_HEADERS = ["taskId", "noteDate", "note", "noteId"];
+  const EXPENSE_SHEET_NAME = "Convence_and_Lunch";
+  const EXPENSE_HEADERS = [
+    "Date", "Breakfast", "Lunch", "Conveyance", "Dinner", "Night Allowance",
+    "Details", "IsBilled", "Payment Status", "Is Replacement Leave", "Client",
+    "Remark", "Out time", "Entry ID",
+  ];
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, "0");
   function parseCreatedAt(value) {
@@ -56,8 +62,10 @@ window.TaskTracker = (() => {
   const listeners = new Set();
   let tasks = [];
   let taskNotes = [];
+  let expenseEntries = [];
   let googleSheetId = "";
   let notesSheetReadyId = "";
+  let expenseSheetReadyId = "";
   let sheetRowCount = 0;
   let deletedTaskIds = new Set();
   let sheetsReady = false;
@@ -77,6 +85,13 @@ window.TaskTracker = (() => {
         return Array.isArray(data.taskNotes) ? data.taskNotes : [];
       }
       return JSON.parse(localStorage.getItem("taskNotes") || "[]");
+    },
+    async getExpenseEntries() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("expenseEntries");
+        return Array.isArray(data.expenseEntries) ? data.expenseEntries : [];
+      }
+      return JSON.parse(localStorage.getItem("expenseEntries") || "[]");
     },
     async getSheetId() {
       if (!hasChrome) return "";
@@ -108,6 +123,10 @@ window.TaskTracker = (() => {
     async setTaskNotes(list) {
       if (hasChrome) await chrome.storage.local.set({ taskNotes: list });
       else localStorage.setItem("taskNotes", JSON.stringify(list));
+    },
+    async setExpenseEntries(list) {
+      if (hasChrome) await chrome.storage.local.set({ expenseEntries: list });
+      else localStorage.setItem("expenseEntries", JSON.stringify(list));
     },
   };
 
@@ -252,11 +271,11 @@ window.TaskTracker = (() => {
     notesSheetReadyId = sheetId;
   }
 
-  async function getTaskNotesSheetId(sheetId) {
+  async function getSheetIdByTitle(sheetId, title) {
     const fields = encodeURIComponent("sheets.properties(sheetId,title)");
     const result = await sheetsApiRequest(sheetId, "", { method: "GET", querySuffix: `?fields=${fields}` });
-    const sheet = (result.sheets || []).find((item) => item.properties && item.properties.title === "task_notes");
-    if (!sheet) throw new Error("task_notes sheet was not found in the connected spreadsheet.");
+    const sheet = (result.sheets || []).find((item) => item.properties && item.properties.title === title);
+    if (!sheet) throw new Error(`${title} sheet was not found in the connected spreadsheet.`);
     return sheet.properties.sheetId;
   }
 
@@ -310,9 +329,9 @@ window.TaskTracker = (() => {
     });
   }
 
-  async function deleteSheetTaskNotes(sheetId, rowNumbers) {
+  async function deleteSheetRows(sheetId, title, rowNumbers) {
     if (!rowNumbers.length) return;
-    const sheetNumericId = await getTaskNotesSheetId(sheetId);
+    const sheetNumericId = await getSheetIdByTitle(sheetId, title);
     const requests = rowNumbers.sort((first, second) => second - first).map((rowNumber) => ({
       deleteDimension: {
         range: { sheetId: sheetNumericId, dimension: "ROWS", startIndex: rowNumber - 1, endIndex: rowNumber },
@@ -485,7 +504,7 @@ window.TaskTracker = (() => {
       .filter(Boolean)
       .map((note) => note.rowNumber)
       .filter(Boolean);
-    await deleteSheetTaskNotes(googleSheetId, deletedRows);
+    await deleteSheetRows(googleSheetId, "task_notes", deletedRows);
     taskNotes = taskNotes.filter((note) => !note.deleted);
     await store.setTaskNotes(taskNotes);
   }
@@ -557,6 +576,279 @@ window.TaskTracker = (() => {
     }
   }
 
+  async function ensureExpenseSheet(sheetId) {
+    if (expenseSheetReadyId === sheetId) return;
+    let titles = await sheetTitles(sheetId);
+    if (!titles.includes(EXPENSE_SHEET_NAME)) {
+      try {
+        await sheetsApiRequest(sheetId, ":batchUpdate", {
+          method: "POST",
+          body: JSON.stringify({ requests: [{ addSheet: { properties: { title: EXPENSE_SHEET_NAME } } }] }),
+        });
+      } catch (error) {
+        titles = await sheetTitles(sheetId);
+        if (!titles.includes(EXPENSE_SHEET_NAME)) throw error;
+      }
+    }
+    expenseSheetReadyId = sheetId;
+  }
+
+  function expenseEntryValues(entry) {
+    const amount = (value) => value === "" || value == null ? "" : Number(value);
+    return [
+      entry.date,
+      amount(entry.breakfast),
+      amount(entry.lunch),
+      amount(entry.conveyance),
+      amount(entry.dinner),
+      amount(entry.nightAllowance),
+      entry.details,
+      entry.isBilled ? "TRUE" : "FALSE",
+      entry.paymentStatus,
+      entry.isReplacementLeave ? "TRUE" : "FALSE",
+      entry.client,
+      entry.remark,
+      entry.outTime,
+      entry.entryId,
+    ];
+  }
+
+  async function readSheetExpenseEntries(sheetId) {
+    const result = await sheetsRequest(sheetId, `'${EXPENSE_SHEET_NAME}'!A:N`, { method: "GET" });
+    const values = result.values || [];
+    if (!values.length) {
+      await sheetsRequest(sheetId, `'${EXPENSE_SHEET_NAME}'!A1:N`, {
+        method: "PUT",
+        body: JSON.stringify({ majorDimension: "ROWS", values: [EXPENSE_HEADERS] }),
+      });
+      return [];
+    }
+    const header = values[0].map((cell) => String(cell).trim());
+    if (!EXPENSE_HEADERS.every((name, index) => header[index] === name)) {
+      throw new Error(`${EXPENSE_SHEET_NAME} must have these columns in row 1: ${EXPENSE_HEADERS.join(", ")}.`);
+    }
+    const rows = values.slice(1).map((row, index) => ({ row, rowNumber: index + 2 }))
+      .filter(({ row }) => row.some((cell) => String(cell).trim() !== ""));
+    const ids = new Set();
+    return rows.map(({ row, rowNumber }) => {
+      const value = (index) => String(row[index] ?? "");
+      const entryId = value(13);
+      if (!entryId || !value(0)) throw new Error(`${EXPENSE_SHEET_NAME} has an incomplete entry on row ${rowNumber}.`);
+      if (ids.has(entryId)) throw new Error(`${EXPENSE_SHEET_NAME} has a duplicate entry ID on row ${rowNumber}.`);
+      ids.add(entryId);
+      return {
+        entryId,
+        date: value(0),
+        breakfast: value(1),
+        lunch: value(2),
+        conveyance: value(3),
+        dinner: value(4),
+        nightAllowance: value(5),
+        details: value(6),
+        isBilled: value(7).toLowerCase() === "true",
+        paymentStatus: value(8),
+        isReplacementLeave: value(9).toLowerCase() === "true",
+        client: value(10),
+        remark: value(11),
+        outTime: value(12),
+        rowNumber,
+        synced: true,
+      };
+    });
+  }
+
+  async function appendSheetExpenseEntries(sheetId, entries) {
+    await sheetsRequest(sheetId, `'${EXPENSE_SHEET_NAME}'!A:N`, {
+      method: "POST",
+      apiSuffix: ":append",
+      querySuffix: "?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+      body: JSON.stringify({
+        majorDimension: "ROWS",
+        values: entries.map(expenseEntryValues),
+      }),
+    });
+  }
+
+  async function updateSheetExpenseEntries(sheetId, updates) {
+    if (!updates.length) return;
+    await sheetsApiRequest(sheetId, "/values:batchUpdate", {
+      method: "POST",
+      body: JSON.stringify({
+        valueInputOption: "RAW",
+        data: updates.map(({ entry, rowNumber }) => ({
+          range: `'${EXPENSE_SHEET_NAME}'!A${rowNumber}:N${rowNumber}`,
+          majorDimension: "ROWS",
+          values: [expenseEntryValues(entry)],
+        })),
+      }),
+    });
+  }
+
+  async function syncExpenseEntries() {
+    await ensureExpenseSheet(googleSheetId);
+    const remoteEntries = await readSheetExpenseEntries(googleSheetId);
+    const entriesById = new Map(remoteEntries.map((entry) => [entry.entryId, entry]));
+    expenseEntries.forEach((entry) => {
+      if (!entry.synced || entry.deleted) {
+        const remoteEntry = entriesById.get(entry.entryId);
+        entriesById.set(entry.entryId, { ...entry, rowNumber: remoteEntry && remoteEntry.rowNumber });
+      }
+    });
+    expenseEntries = [...entriesById.values()];
+    await store.setExpenseEntries(expenseEntries);
+
+    const updates = [];
+    const additions = [];
+    for (const entry of expenseEntries) {
+      if (entry.synced || entry.deleted) continue;
+      const remoteEntry = remoteEntries.find((item) => item.entryId === entry.entryId);
+      if (remoteEntry) updates.push({ entry, rowNumber: remoteEntry.rowNumber });
+      else additions.push(entry);
+    }
+    await updateSheetExpenseEntries(googleSheetId, updates);
+    updates.forEach(({ entry }) => { entry.synced = true; });
+    if (updates.length) await store.setExpenseEntries(expenseEntries);
+    if (additions.length) {
+      await appendSheetExpenseEntries(googleSheetId, additions);
+      additions.forEach((entry) => { entry.synced = true; });
+      await store.setExpenseEntries(expenseEntries);
+    }
+
+    const deletedRows = expenseEntries
+      .filter((entry) => entry.deleted)
+      .map((entry) => entriesById.get(entry.entryId))
+      .filter(Boolean)
+      .map((entry) => entry.rowNumber)
+      .filter(Boolean);
+    await deleteSheetRows(googleSheetId, EXPENSE_SHEET_NAME, deletedRows);
+    expenseEntries = expenseEntries.filter((entry) => !entry.deleted);
+    await store.setExpenseEntries(expenseEntries);
+  }
+
+  async function loadExpenseEntries() {
+    expenseEntries = await store.getExpenseEntries();
+    if (googleSheetId && sheetsReady) await syncExpenseEntries();
+    return expenseEntries.filter((entry) => !entry.deleted);
+  }
+
+  function getExpenseEntries() {
+    return expenseEntries.filter((entry) => !entry.deleted);
+  }
+
+  async function saveExpenseEntry(input) {
+    if (!input.date) throw new Error("Choose an expense date.");
+    if (!String(input.client || "").trim()) throw new Error("Choose or enter a client.");
+    const fields = ["breakfast", "lunch", "conveyance", "dinner", "nightAllowance"];
+    const amounts = {};
+    fields.forEach((field) => {
+      const raw = input[field] == null ? "" : String(input[field]).trim();
+      const amount = raw === "" ? "" : Number(raw);
+      if (amount !== "" && (!Number.isFinite(amount) || amount < 0)) {
+        throw new Error(`${field} must be a non-negative amount.`);
+      }
+      amounts[field] = amount;
+    });
+
+    expenseEntries = await store.getExpenseEntries();
+    const entryId = input.entryId || crypto.randomUUID();
+    const existingIndex = expenseEntries.findIndex((entry) => entry.entryId === entryId && !entry.deleted);
+    if (input.entryId && existingIndex < 0) throw new Error("This expense entry could not be found.");
+    const entry = {
+      entryId,
+      date: String(input.date),
+      ...amounts,
+      details: String(input.details || "").trim(),
+      isBilled: Boolean(input.isBilled),
+      paymentStatus: String(input.paymentStatus || "Pending"),
+      isReplacementLeave: Boolean(input.isReplacementLeave),
+      client: String(input.client).trim(),
+      remark: String(input.remark || "").trim(),
+      outTime: String(input.outTime || ""),
+      synced: false,
+    };
+    if (existingIndex < 0) expenseEntries.push(entry);
+    else expenseEntries[existingIndex] = entry;
+    await store.setExpenseEntries(expenseEntries);
+    if (!googleSheetId || !sheetsReady) return { synced: false };
+
+    try {
+      await syncExpenseEntries();
+      return { synced: true };
+    } catch (error) {
+      console.error("Expense entry sync failed:", error);
+      return { synced: false, error };
+    }
+  }
+
+  async function importExpenseEntries(importedEntries) {
+    expenseEntries = await store.getExpenseEntries();
+    const knownIds = new Set(expenseEntries.map((entry) => entry.entryId));
+    const additions = [];
+    importedEntries.forEach((input) => {
+      if (!input.entryId || knownIds.has(input.entryId)) return;
+      if (!input.date || !String(input.client || "").trim()) {
+        throw new Error("Imported expenses must include a date and client.");
+      }
+      const fields = ["breakfast", "lunch", "conveyance", "dinner", "nightAllowance"];
+      const amounts = {};
+      fields.forEach((field) => {
+        const raw = input[field] == null ? "" : String(input[field]).trim();
+        const amount = raw === "" ? "" : Number(raw);
+        if (amount !== "" && (!Number.isFinite(amount) || amount < 0)) {
+          throw new Error(`Imported ${field} must be a non-negative amount.`);
+        }
+        amounts[field] = amount;
+      });
+      const entry = {
+        entryId: String(input.entryId),
+        date: String(input.date),
+        ...amounts,
+        details: String(input.details || "").trim(),
+        isBilled: Boolean(input.isBilled),
+        paymentStatus: String(input.paymentStatus || "Pending"),
+        isReplacementLeave: Boolean(input.isReplacementLeave),
+        client: String(input.client).trim(),
+        remark: String(input.remark || "").trim(),
+        outTime: String(input.outTime || ""),
+        synced: false,
+      };
+      knownIds.add(entry.entryId);
+      additions.push(entry);
+    });
+
+    if (!additions.length) return { added: 0, skipped: importedEntries.length, synced: true };
+    expenseEntries.push(...additions);
+    await store.setExpenseEntries(expenseEntries);
+    if (!googleSheetId || !sheetsReady) {
+      return { added: additions.length, skipped: importedEntries.length - additions.length, synced: false };
+    }
+
+    try {
+      await syncExpenseEntries();
+      return { added: additions.length, skipped: importedEntries.length - additions.length, synced: true };
+    } catch (error) {
+      console.error("Expense import sync failed:", error);
+      return { added: additions.length, skipped: importedEntries.length - additions.length, synced: false, error };
+    }
+  }
+
+  async function deleteExpenseEntry(entryId) {
+    expenseEntries = await store.getExpenseEntries();
+    const entry = expenseEntries.find((item) => item.entryId === entryId && !item.deleted);
+    if (!entry) throw new Error("This expense entry could not be found.");
+    entry.deleted = true;
+    await store.setExpenseEntries(expenseEntries);
+    if (!googleSheetId || !sheetsReady) return { synced: false };
+
+    try {
+      await syncExpenseEntries();
+      return { synced: true };
+    } catch (error) {
+      console.error("Expense entry deletion failed:", error);
+      return { synced: false, error };
+    }
+  }
+
   function bindSyncControls() {
     if (!$("btn-connect-sheet") || !$("btn-sync-sheet")) return;
     $("btn-connect-sheet").addEventListener("click", async () => {
@@ -592,6 +884,7 @@ window.TaskTracker = (() => {
     bindSyncControls();
     tasks = await store.get();
     taskNotes = await store.getTaskNotes();
+    expenseEntries = await store.getExpenseEntries();
     googleSheetId = await store.getSheetId();
     deletedTaskIds = new Set(await store.getDeletedTaskIds());
     if (googleSheetId) {
@@ -660,6 +953,7 @@ window.TaskTracker = (() => {
     hasTaskNotes: (taskId) => taskNotes.some((note) =>
       !note.deleted && String(note.taskId) === String(taskId)),
     addTaskNote, updateTaskNote, deleteTaskNote,
+    loadExpenseEntries, getExpenseEntries, saveExpenseEntry, importExpenseEntries, deleteExpenseEntry,
     isGoogleSheetsReady: () => Boolean(googleSheetId && sheetsReady),
   };
 })();

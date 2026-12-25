@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expenses · Daily Task Tracker</title>
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="expenses.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Task log</h1>
+    <nav class="tabs" aria-label="Main navigation">
+      <a class="tab" href="../dashboard/dashboard.html">Dashboard</a>
+      <a class="tab" href="../tasks/tasks.html">Tasks</a>
+      <a class="tab" href="../reports/reports.html">Reports</a>
+      <a class="tab active" href="expenses.html" aria-current="page">Expenses</a>
+      <a class="tab" href="../settings/settings.html">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="expense-heading">
+      <div class="report-head">
+        <h2>Daily meals and conveyance</h2>
+        <p>Track daily expenses, mark bills for payment, or import an Excel workbook.</p>
+      </div>
+      <section class="expense-summary" aria-labelledby="expense-summary-title">
+        <h3 id="expense-summary-title">Expense summary</h3>
+        <div class="expense-summary-row expense-summary-expenses" aria-live="polite">
+          <div><span>Lunch:</span><strong id="summary-lunch">0.00</strong></div>
+          <div><span>Dinner:</span><strong id="summary-dinner">0.00</strong></div>
+          <div><span>Conveyance:</span><strong id="summary-conveyance">0.00</strong></div>
+          <div><span>Night allowance:</span><strong id="summary-night-allowance">0.00</strong></div>
+          <div class="summary-highlight"><span>Total expenses:</span><strong id="summary-total">0.00</strong></div>
+        </div>
+        <div class="expense-summary-row expense-summary-billing">
+          <div><span>Billed amount:</span><strong id="summary-billed">0.00</strong></div>
+          <div><span>Unbilled amount:</span><strong id="summary-unbilled">0.00</strong></div>
+          <div><span>Received amount:</span><strong id="summary-received">0.00</strong></div>
+        </div>
+        <p class="expense-summary-note">All saved expenses; total includes every category and ignores list filters.</p>
+      </section>
+    </div>
+    <div class="toolbar expense-toolbar">
+      <input id="expense-search" type="search" placeholder="Search client or details" aria-label="Search expenses">
+      <select id="billed-filter" aria-label="Filter by billing status">
+        <option value="">All bills</option>
+        <option value="false">Not billed</option>
+        <option value="true">Billed</option>
+      </select>
+      <select id="payment-status-filter" aria-label="Filter by payment status">
+        <option value="">All payment statuses</option>
+      </select>
+      <select id="expense-client-filter" aria-label="Filter by client">
+        <option value="">All clients</option>
+      </select>
+      <span class="spacer"></span>
+      <button id="import-expenses" class="ghost">Import Excel</button>
+      <input id="expense-file" type="file" accept=".xlsx" hidden>
+      <button id="add-expense" class="primary">Add expense</button>
+    </div>
+    <div class="table-wrap">
+      <table id="expenses-table">
+        <thead>
+          <tr>
+            <th>Date</th><th>Breakfast</th><th>Lunch</th><th>Conveyance</th><th>Dinner</th>
+            <th>Night allowance</th><th>Details</th><th>Is billed</th><th>Payment status</th>
+            <th>Replacement leave</th><th>Client</th><th>Remark</th><th>Out time</th><th></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div id="expenses-empty" class="empty" hidden>No expenses recorded yet. Select Add expense to start.</div>
+    </div>
+    <nav id="expenses-pagination" class="pagination" aria-label="Expense list pagination" hidden>
+      <button type="button" class="ghost" data-page="prev">Previous</button>
+      <span class="pagination-info"></span>
+      <button type="button" class="ghost" data-page="next">Next</button>
+    </nav>
+  </main>
+  <dialog id="expense-dialog">
+    <form id="expense-form" novalidate>
+      <h2 id="expense-dialog-title">Add expense</h2>
+      <label>Date <input id="expense-date" type="date" required></label>
+      <div class="row2">
+        <label>Breakfast <input id="expense-breakfast" type="number" min="0" step="0.01"></label>
+        <label>Lunch <input id="expense-lunch" type="number" min="0" step="0.01"></label>
+      </div>
+      <div class="row2">
+        <label>Conveyance <input id="expense-conveyance" type="number" min="0" step="0.01"></label>
+        <label>Dinner <input id="expense-dinner" type="number" min="0" step="0.01"></label>
+      </div>
+      <div class="row2">
+        <label>Night allowance <input id="expense-night-allowance" type="number" min="0" step="0.01"></label>
+        <label>Out time <input id="expense-out-time" type="time"></label>
+      </div>
+      <label>Details <textarea id="expense-details" rows="2" maxlength="1000"></textarea></label>
+      <label>Client
+        <select id="expense-client" required></select>
+        <input id="expense-client-new" type="text" maxlength="100" placeholder="New client name" hidden>
+      </label>
+      <div class="row2">
+        <label>Payment status
+          <select id="expense-payment-status">
+            <option>Pending</option>
+            <option>Paid</option>
+            <option>Rejected</option>
+          </select>
+        </label>
+        <label class="checkbox-label">Is billed <input id="expense-is-billed" type="checkbox"></label>
+      </div>
+      <label class="checkbox-label">Is replacement leave <input id="expense-replacement-leave" type="checkbox"></label>
+      <label>Remark <textarea id="expense-remark" rows="2" maxlength="1000"></textarea></label>
+      <p id="expense-form-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" id="expense-cancel" class="ghost">Cancel</button>
+        <button type="submit" class="primary">Save expense</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="import-dialog">
+    <div class="import-dialog-content">
+      <h2>Import expenses</h2>
+      <p id="import-summary"></p>
+      <label id="import-client-label" hidden>
+        Assign this client to rows with a blank Client cell
+        <input id="import-default-client" type="text" list="import-client-options" maxlength="100">
+        <datalist id="import-client-options"></datalist>
+      </label>
+      <ul id="import-errors" class="import-errors"></ul>
+      <div class="actions">
+        <button type="button" id="cancel-import" class="ghost">Cancel</button>
+        <button type="button" id="confirm-import" class="primary">Import valid rows</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="../shared/shared.js"></script>
+  <script src="../vendor/fflate.js"></script>
+  <script src="expenses.js"></script>
+</body>
+</html>
