@@ -73,6 +73,329 @@ window.TaskTracker = (() => {
   let initialized = false;
   let sheetRequestCount = 0;
   let sheetLoader;
+  const LOCK_CONFIG_KEY = "taskTrackerPasswordLock";
+  const LOCK_ACTIVITY_KEY = "taskTrackerLockActivity";
+  const LOCK_TIMEOUT_MS = 5 * 60 * 1000;
+  const PASSWORD_ITERATIONS = 310000;
+  let lockConfig = null;
+  let unlocked = false;
+  let lockInitPromise = null;
+  let lastActivity = 0;
+  let lastActivityPersisted = 0;
+  let idleCheckRunning = false;
+  const unlockWaiters = [];
+
+  const lockOverlay = document.createElement("div");
+  lockOverlay.id = "tracker-lock-overlay";
+  lockOverlay.className = "tracker-lock-overlay";
+  lockOverlay.innerHTML = `
+    <section class="tracker-lock-card" aria-labelledby="tracker-lock-title">
+      <h2 id="tracker-lock-title">Tracker locked</h2>
+      <p id="tracker-lock-description">Enter your password to continue.</p>
+      <form id="tracker-lock-form">
+        <label for="tracker-lock-password">Password
+          <input id="tracker-lock-password" type="password" autocomplete="current-password" required>
+        </label>
+        <label id="tracker-lock-confirm-label" for="tracker-lock-confirm" hidden>Confirm password
+          <input id="tracker-lock-confirm" type="password" autocomplete="new-password">
+        </label>
+        <label id="tracker-lock-hint-label" for="tracker-lock-hint" hidden>Password hint (optional)
+          <input id="tracker-lock-hint" type="text" maxlength="120" autocomplete="off">
+        </label>
+        <p id="tracker-lock-error" class="error" role="alert" hidden></p>
+        <button id="tracker-lock-show-hint" type="button" class="ghost" hidden>Show password hint</button>
+        <p id="tracker-lock-hint-display" class="tracker-lock-hint" hidden></p>
+        <button id="tracker-lock-submit" type="submit" class="primary">Unlock</button>
+      </form>
+    </section>`;
+  document.body.appendChild(lockOverlay);
+
+  function bytesToHex(bytes) {
+    return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  function hexToBytes(hex) {
+    if (typeof hex !== "string" || !/^(?:[0-9a-f]{2})+$/i.test(hex)) {
+      throw new Error("The saved password lock is invalid. Contact support before clearing extension data.");
+    }
+    return Uint8Array.from(hex.match(/.{2}/g), (byte) => Number.parseInt(byte, 16));
+  }
+
+  async function passwordHash(password, salt) {
+    if (!globalThis.crypto || !crypto.subtle) {
+      throw new Error("Password locking requires Web Crypto support in this browser.");
+    }
+    const material = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({
+      name: "PBKDF2",
+      salt,
+      iterations: PASSWORD_ITERATIONS,
+      hash: "SHA-256",
+    }, material, 256);
+    return new Uint8Array(bits);
+  }
+
+  async function createPasswordLock(password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const verifier = await passwordHash(password, salt);
+    return { salt: bytesToHex(salt), verifier: bytesToHex(verifier) };
+  }
+
+  function equalBytes(first, second) {
+    if (first.length !== second.length) return false;
+    let difference = 0;
+    first.forEach((byte, index) => { difference |= byte ^ second[index]; });
+    return difference === 0;
+  }
+
+  async function readLockConfig() {
+    if (hasChrome) {
+      const data = await chrome.storage.local.get(LOCK_CONFIG_KEY);
+      return data[LOCK_CONFIG_KEY] || null;
+    }
+    const value = localStorage.getItem(LOCK_CONFIG_KEY);
+    return value ? JSON.parse(value) : null;
+  }
+
+  async function writeLockConfig(config) {
+    if (hasChrome) await chrome.storage.local.set({ [LOCK_CONFIG_KEY]: config });
+    else localStorage.setItem(LOCK_CONFIG_KEY, JSON.stringify(config));
+  }
+
+  async function readLockActivity() {
+    if (hasChrome && chrome.storage.session) {
+      const data = await chrome.storage.session.get(LOCK_ACTIVITY_KEY);
+      return Number(data[LOCK_ACTIVITY_KEY]) || 0;
+    }
+    return Number(sessionStorage.getItem(LOCK_ACTIVITY_KEY)) || 0;
+  }
+
+  async function writeLockActivity(timestamp) {
+    if (hasChrome && chrome.storage.session) {
+      await chrome.storage.session.set({ [LOCK_ACTIVITY_KEY]: timestamp });
+    } else {
+      sessionStorage.setItem(LOCK_ACTIVITY_KEY, String(timestamp));
+    }
+  }
+
+  function showLockScreen(setup, message = "") {
+    unlocked = false;
+    document.body.classList.add("tracker-locked");
+    document.body.classList.remove("tracker-unlocked");
+    lockOverlay.hidden = false;
+    $("tracker-lock-title").textContent = setup ? "Set a tracker password" : "Tracker locked";
+    $("tracker-lock-description").textContent = setup
+      ? "Create a password to protect all tracker pages. Use at least 8 characters."
+      : "Enter your password to continue. The tracker locks after 5 minutes of inactivity.";
+    $("tracker-lock-password").autocomplete = setup ? "new-password" : "current-password";
+    $("tracker-lock-password").minLength = setup ? 8 : 0;
+    $("tracker-lock-confirm-label").hidden = !setup;
+    $("tracker-lock-confirm").required = setup;
+    $("tracker-lock-hint-label").hidden = !setup;
+    $("tracker-lock-show-hint").hidden = setup || !lockConfig || !lockConfig.hint;
+    $("tracker-lock-show-hint").textContent = "Show password hint";
+    $("tracker-lock-hint-display").hidden = true;
+    $("tracker-lock-submit").textContent = setup ? "Set password" : "Unlock";
+    $("tracker-lock-error").textContent = message;
+    $("tracker-lock-error").hidden = !message;
+    $("tracker-lock-form").reset();
+    $("tracker-lock-password").focus();
+  }
+
+  function addLockButton() {
+    const header = document.querySelector("header.top");
+    if (!header || $("tracker-lock-button")) return;
+    const button = document.createElement("button");
+    button.id = "tracker-lock-button";
+    button.type = "button";
+    button.className = "tracker-lock-button";
+    button.textContent = "Lock";
+    button.setAttribute("aria-label", "Lock the task tracker");
+    button.addEventListener("click", async () => {
+      try {
+        await writeLockActivity(0);
+        showLockScreen(false);
+      } catch (error) {
+        console.error("Could not lock the tracker session:", error);
+        showLockScreen(false, `Could not update the lock session: ${error.message}`);
+      }
+    });
+    header.appendChild(button);
+  }
+
+  async function activateUnlock() {
+    const timestamp = Date.now();
+    await writeLockActivity(timestamp);
+    lastActivity = timestamp;
+    lastActivityPersisted = timestamp;
+    markUnlocked(timestamp);
+  }
+
+  function markUnlocked(timestamp) {
+    unlocked = true;
+    lastActivity = timestamp;
+    lastActivityPersisted = timestamp;
+    document.body.classList.remove("tracker-locked");
+    lockOverlay.hidden = true;
+    document.body.classList.add("tracker-unlocked");
+    addLockButton();
+    unlockWaiters.splice(0).forEach((resolve) => resolve());
+  }
+
+  function lockLocally(message = "") {
+    if (!unlocked) return;
+    showLockScreen(Boolean(message && !lockConfig), message);
+  }
+
+  async function checkLockTimeout() {
+    if (!unlocked || idleCheckRunning) return;
+    idleCheckRunning = true;
+    try {
+      const activity = await readLockActivity();
+      if (!activity || Date.now() - activity >= LOCK_TIMEOUT_MS) {
+        if (lastActivity && Date.now() - lastActivity < LOCK_TIMEOUT_MS) {
+          await writeLockActivity(lastActivity);
+          lastActivityPersisted = lastActivity;
+        } else {
+          await writeLockActivity(0);
+          lockLocally();
+        }
+      } else {
+        lastActivity = activity;
+      }
+    } catch (error) {
+      console.error("Could not verify tracker lock timeout:", error);
+      lockLocally(`Could not verify the unlock session: ${error.message}`);
+    } finally {
+      idleCheckRunning = false;
+    }
+  }
+
+  function recordLockActivity(event) {
+    if (!unlocked) return;
+    if (event.target instanceof Element && event.target.closest("#tracker-lock-button")) return;
+    lastActivity = Date.now();
+    if (lastActivity - lastActivityPersisted < 10000) return;
+    lastActivityPersisted = lastActivity;
+    writeLockActivity(lastActivity).catch((error) => {
+      console.error("Could not refresh tracker unlock session:", error);
+      lockLocally(`Could not refresh the unlock session: ${error.message}`);
+    });
+  }
+
+  document.getElementById("tracker-lock-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submitButton = $("tracker-lock-submit");
+    const password = $("tracker-lock-password").value;
+    submitButton.disabled = true;
+    $("tracker-lock-error").hidden = true;
+    try {
+      if (!lockConfig) {
+        if (password.length < 8) throw new Error("Use a password with at least 8 characters.");
+        if (password !== $("tracker-lock-confirm").value) throw new Error("The passwords do not match.");
+        lockConfig = await createPasswordLock(password);
+        lockConfig.hint = $("tracker-lock-hint").value.trim();
+        await writeLockConfig(lockConfig);
+      } else {
+        const salt = hexToBytes(lockConfig.salt);
+        const expected = hexToBytes(lockConfig.verifier);
+        const actual = await passwordHash(password, salt);
+        if (!equalBytes(actual, expected)) throw new Error("Incorrect password. Try again.");
+      }
+      await activateUnlock();
+    } catch (error) {
+      $("tracker-lock-error").textContent = error.message;
+      $("tracker-lock-error").hidden = false;
+      $("tracker-lock-password").select();
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+
+  $("tracker-lock-show-hint").addEventListener("click", () => {
+    const hintDisplay = $("tracker-lock-hint-display");
+    const showingHint = hintDisplay.hidden;
+    hintDisplay.textContent = showingHint ? lockConfig.hint : "";
+    hintDisplay.hidden = !showingHint;
+    $("tracker-lock-show-hint").textContent = showingHint ? "Hide password hint" : "Show password hint";
+  });
+
+  document.addEventListener("keydown", recordLockActivity, true);
+  document.addEventListener("mousemove", recordLockActivity, true);
+  document.addEventListener("pointerdown", recordLockActivity, true);
+  document.addEventListener("wheel", recordLockActivity, true);
+  document.addEventListener("scroll", recordLockActivity, true);
+  document.addEventListener("input", recordLockActivity, true);
+  document.addEventListener("change", recordLockActivity, true);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkLockTimeout();
+  });
+  setInterval(checkLockTimeout, 10000);
+  if (hasChrome) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes[LOCK_CONFIG_KEY]) {
+        lockConfig = changes[LOCK_CONFIG_KEY].newValue || null;
+        if (lockConfig && !unlocked) showLockScreen(false);
+        return;
+      }
+      if (area !== "session" || !changes[LOCK_ACTIVITY_KEY]) return;
+      const timestamp = Number(changes[LOCK_ACTIVITY_KEY].newValue) || 0;
+      if (!timestamp || Date.now() - timestamp >= LOCK_TIMEOUT_MS) lockLocally();
+      else if (unlocked) lastActivity = timestamp;
+      else if (lockConfig) {
+        lastActivity = timestamp;
+        lastActivityPersisted = timestamp;
+        markUnlocked(timestamp);
+      }
+    });
+  }
+
+  async function ensureTrackerUnlocked() {
+    if (unlocked) return;
+    if (!lockInitPromise) {
+      lockInitPromise = (async () => {
+        try {
+          lockConfig = await readLockConfig();
+          if (lockConfig) {
+            hexToBytes(lockConfig.salt);
+            hexToBytes(lockConfig.verifier);
+            const activity = await readLockActivity();
+            if (activity && Date.now() - activity < LOCK_TIMEOUT_MS) {
+              await activateUnlock();
+              return;
+            }
+          }
+          showLockScreen(!lockConfig);
+        } catch (error) {
+          showLockScreen(Boolean(lockConfig), `Could not load password lock: ${error.message}`);
+        }
+      })();
+    }
+    await lockInitPromise;
+    if (!unlocked) await new Promise((resolve) => unlockWaiters.push(resolve));
+  }
+
+  async function changeLockPassword(currentPassword, newPassword) {
+    if (!unlocked || !lockConfig) throw new Error("Unlock the tracker before changing its password.");
+    if (newPassword.length < 8) throw new Error("Use a new password with at least 8 characters.");
+    const salt = hexToBytes(lockConfig.salt);
+    const expected = hexToBytes(lockConfig.verifier);
+    const actual = await passwordHash(currentPassword, salt);
+    if (!equalBytes(actual, expected)) throw new Error("Current password is incorrect.");
+    lockConfig = await createPasswordLock(newPassword);
+    await writeLockConfig(lockConfig);
+  }
+
+  async function updatePasswordHint(currentPassword, hint) {
+    if (!unlocked || !lockConfig) throw new Error("Unlock the tracker before changing its password hint.");
+    const salt = hexToBytes(lockConfig.salt);
+    const expected = hexToBytes(lockConfig.verifier);
+    const actual = await passwordHash(currentPassword, salt);
+    if (!equalBytes(actual, expected)) throw new Error("Current password is incorrect.");
+    lockConfig.hint = hint.trim();
+    await writeLockConfig(lockConfig);
+  }
 
   const store = {
     async get() {
@@ -879,6 +1202,7 @@ window.TaskTracker = (() => {
   }
 
   async function init() {
+    await ensureTrackerUnlocked();
     if (initialized) return;
     initialized = true;
     bindSyncControls();
@@ -954,6 +1278,8 @@ window.TaskTracker = (() => {
       !note.deleted && String(note.taskId) === String(taskId)),
     addTaskNote, updateTaskNote, deleteTaskNote,
     loadExpenseEntries, getExpenseEntries, saveExpenseEntry, importExpenseEntries, deleteExpenseEntry,
+    changeLockPassword, updatePasswordHint,
+    getPasswordHint: () => lockConfig && lockConfig.hint || "",
     isGoogleSheetsReady: () => Boolean(googleSheetId && sheetsReady),
   };
 })();

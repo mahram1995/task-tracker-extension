@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="../shared/app.css">
   <link rel="stylesheet" href="settings.css">
 </head>
-<body>
+<body class="tracker-locked">
   <header class="top">
     <h1>Task log</h1>
     <nav class="tabs" aria-label="Main navigation">
@@ -31,6 +31,33 @@
       <input id="sheet-id" type="text" aria-label="Google spreadsheet URL or ID" placeholder="Paste Google Sheet URL or ID">
       <button id="btn-connect-sheet" class="ghost">Connect Google Sheet</button>
       <button id="btn-sync-sheet" class="ghost" hidden>Sync now</button>
+    </section>
+    <section class="panel settings-password-panel">
+      <h3>Tracker password</h3>
+      <p>Change the password used to unlock the tracker on this device.</p>
+      <form id="change-password-form">
+        <label for="current-password">Current password
+          <input id="current-password" type="password" autocomplete="current-password" required>
+        </label>
+        <label for="new-password">New password
+          <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label for="confirm-new-password">Confirm new password
+          <input id="confirm-new-password" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <p id="password-status" role="status" aria-live="polite" hidden></p>
+        <button class="primary" type="submit">Change password</button>
+      </form>
+      <form id="update-password-hint-form" class="password-hint-form">
+        <label for="hint-current-password">Current password
+          <input id="hint-current-password" type="password" autocomplete="current-password" required>
+        </label>
+        <label for="password-hint">Password hint (optional)
+          <input id="password-hint" type="text" maxlength="120" autocomplete="off">
+        </label>
+        <p id="hint-status" role="status" aria-live="polite" hidden></p>
+        <button class="ghost" type="submit">Save password hint</button>
+      </form>
     </section>
     <section class="panel settings-help">
       <h3>About sync</h3>
