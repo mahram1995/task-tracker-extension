@@ -112,12 +112,17 @@ function excelBoolean(value) {
   return ["true", "yes", "y", "1", "x", "checked", "billed"].includes(String(value).trim().toLowerCase());
 }
 
+function normalizePaymentStatus(value) {
+  const status = String(value || "").trim();
+  return ["paid", "received"].includes(status.toLowerCase()) ? "Received" : status;
+}
+
 function excelPaymentStatus(value) {
   const status = String(value || "").trim();
   const normalized = status.toLowerCase();
   if (!status || /pending|unpaid|not.?submitted|awaiting/.test(normalized)) return "Pending";
   if (/reject/.test(normalized)) return "Rejected";
-  if (/paid/.test(normalized)) return "Paid";
+  if (/paid|received/.test(normalized)) return "Received";
   return status;
 }
 
@@ -217,7 +222,7 @@ function refreshExpenseFilters() {
   const clientFilter = $("expense-client-filter");
   const selectedStatus = paymentFilter.value;
   const selectedClient = clientFilter.value;
-  const statuses = [...new Set(entries.map((entry) => String(entry.paymentStatus || "").trim()).filter(Boolean))]
+  const statuses = [...new Set(entries.map((entry) => normalizePaymentStatus(entry.paymentStatus)).filter(Boolean))]
     .sort((first, second) => first.localeCompare(second));
   const clients = [...new Set(entries.map((entry) => String(entry.client || "").trim()).filter(Boolean))]
     .sort((first, second) => first.localeCompare(second));
@@ -273,9 +278,9 @@ function renderEntries() {
   const clientFilter = $("expense-client-filter").value;
   const matches = entries
     .filter((entry) => (billedFilter === "" || String(entry.isBilled) === billedFilter) &&
-      (!paymentStatusFilter || String(entry.paymentStatus || "").trim() === paymentStatusFilter) &&
+      (!paymentStatusFilter || normalizePaymentStatus(entry.paymentStatus) === paymentStatusFilter) &&
       (!clientFilter || String(entry.client || "").trim() === clientFilter) &&
-      (!query || [entry.client, entry.details, entry.remark, entry.paymentStatus]
+      (!query || [entry.client, entry.details, entry.remark, normalizePaymentStatus(entry.paymentStatus)]
         .some((value) => String(value || "").toLowerCase().includes(query))))
     .sort((first, second) =>
       excelDate(second.date, false).localeCompare(excelDate(first.date, false)));
@@ -292,7 +297,7 @@ function renderEntries() {
       <td class="amount">${esc(entry.nightAllowance) || "—"}</td>
       <td class="details">${esc(entry.details) || "—"}</td>
       <td class="bill-flag">${entry.isBilled ? "Yes" : "No"}</td>
-      <td>${esc(entry.paymentStatus)}</td>
+      <td>${esc(normalizePaymentStatus(entry.paymentStatus))}</td>
       <td class="replacement-flag">${entry.isReplacementLeave ? "Yes" : "No"}</td>
       <td class="client">${esc(entry.client)}</td>
       <td class="remark">${esc(entry.remark) || "—"}</td>
@@ -326,13 +331,14 @@ function openEntry(entry) {
   $("expense-details").value = entry ? entry.details : "";
   $("expense-is-billed").checked = Boolean(entry && entry.isBilled);
   const paymentStatus = $("expense-payment-status");
-  if (entry && !Array.from(paymentStatus.options).some((option) => option.value === entry.paymentStatus)) {
+  const selectedPaymentStatus = entry ? normalizePaymentStatus(entry.paymentStatus) : "Pending";
+  if (entry && !Array.from(paymentStatus.options).some((option) => option.value === selectedPaymentStatus)) {
     const option = document.createElement("option");
-    option.value = entry.paymentStatus;
-    option.textContent = entry.paymentStatus;
+    option.value = selectedPaymentStatus;
+    option.textContent = selectedPaymentStatus;
     paymentStatus.appendChild(option);
   }
-  paymentStatus.value = entry ? entry.paymentStatus : "Pending";
+  paymentStatus.value = selectedPaymentStatus;
   $("expense-replacement-leave").checked = Boolean(entry && entry.isReplacementLeave);
   $("expense-remark").value = entry ? entry.remark : "";
   $("expense-client-new").value = "";

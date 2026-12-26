@@ -88,6 +88,7 @@ window.TaskTracker = (() => {
   const lockOverlay = document.createElement("div");
   lockOverlay.id = "tracker-lock-overlay";
   lockOverlay.className = "tracker-lock-overlay";
+  lockOverlay.hidden = true;
   lockOverlay.innerHTML = `
     <section class="tracker-lock-card" aria-labelledby="tracker-lock-title">
       <h2 id="tracker-lock-title">Tracker locked</h2>
@@ -236,10 +237,10 @@ window.TaskTracker = (() => {
     unlocked = true;
     lastActivity = timestamp;
     lastActivityPersisted = timestamp;
+    addLockButton();
     document.body.classList.remove("tracker-locked");
     lockOverlay.hidden = true;
     document.body.classList.add("tracker-unlocked");
-    addLockButton();
     unlockWaiters.splice(0).forEach((resolve) => resolve());
   }
 
