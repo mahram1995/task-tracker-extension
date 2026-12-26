@@ -10,8 +10,16 @@
 .budget-gl-tree-scroll { max-height: min(65vh, 620px); overflow: auto; overscroll-behavior: contain; }
 .budget-gl-tree li { margin: 0; }
 .budget-gl-tree li > ul { margin-left: 10px; border-left: 1px solid var(--line); }
+.budget-gl-tree-row { display: flex; align-items: stretch; gap: 2px; }
+.budget-gl-tree-toggle, .budget-gl-tree-toggle-spacer {
+  display: grid; flex: 0 0 22px; width: 22px; min-height: 28px; height: auto;
+  place-items: center; padding: 0; border-color: transparent; background: transparent;
+  color: var(--muted);
+}
+.budget-gl-tree-toggle { font-size: 15px; }
+.budget-gl-tree-toggle:hover { background: var(--bg); color: var(--ink); }
 .budget-gl-tree-node {
-  display: flex; width: 100%; min-height: 28px; height: auto; justify-content: space-between;
+  display: flex; flex: 1 1 auto; width: 100%; min-width: 0; min-height: 28px; height: auto; justify-content: space-between;
   gap: 8px; padding: 3px 7px; border-color: transparent; background: transparent;
   text-align: left; font-weight: 500;
 }

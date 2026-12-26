@@ -8,6 +8,7 @@ const {
 let accounts = [];
 let selectedAccountId = "";
 let editingAccountId = "";
+const collapsedAccountIds = new Set();
 
 const tree = $("budget-gl-tree");
 const emptyMessage = $("budget-gl-empty");
@@ -52,13 +53,21 @@ function renderTreeBranch(parentId, level) {
     const id = String(account.accountId);
     const selected = id === selectedAccountId;
     const nested = renderTreeBranch(account.accountId, level + 1);
+    const collapsed = collapsedAccountIds.has(account.accountId);
     return `<li role="treeitem" aria-level="${level + 1}">
-      <button type="button" class="budget-gl-tree-node${selected ? " selected" : ""}"
-        data-account-id="${id}" aria-current="${selected ? "true" : "false"}">
-        <span class="budget-gl-tree-name">${esc(formatAccountNumber(account.accountNumber))} — ${esc(account.accountName)}</span>
-        <span class="budget-gl-tree-meta">${esc(account.category)}</span>
-      </button>
-      ${nested ? `<ul role="group">${nested}</ul>` : ""}
+      <div class="budget-gl-tree-row">
+        ${nested
+          ? `<button type="button" class="budget-gl-tree-toggle" data-toggle-account-id="${id}"
+            aria-label="${collapsed ? "Expand" : "Collapse"} ${esc(account.accountName)}"
+            aria-expanded="${!collapsed}">${collapsed ? "▸" : "▾"}</button>`
+          : `<span class="budget-gl-tree-toggle-spacer" aria-hidden="true"></span>`}
+        <button type="button" class="budget-gl-tree-node${selected ? " selected" : ""}"
+          data-account-id="${id}" aria-current="${selected ? "true" : "false"}">
+          <span class="budget-gl-tree-name">${esc(formatAccountNumber(account.accountNumber))} — ${esc(account.accountName)}</span>
+          <span class="budget-gl-tree-meta">${esc(account.category)}</span>
+        </button>
+      </div>
+      ${nested ? `<ul role="group"${collapsed ? " hidden" : ""}>${nested}</ul>` : ""}
     </li>`;
   }).join("");
 }
@@ -164,6 +173,14 @@ function editAccount(accountId) {
 }
 
 tree.addEventListener("click", (event) => {
+  const toggle = event.target.closest("button[data-toggle-account-id]");
+  if (toggle) {
+    const accountId = Number(toggle.dataset.toggleAccountId);
+    if (collapsedAccountIds.has(accountId)) collapsedAccountIds.delete(accountId);
+    else collapsedAccountIds.add(accountId);
+    renderTree();
+    return;
+  }
   const button = event.target.closest("button[data-account-id]");
   if (button) editAccount(button.dataset.accountId);
 });
