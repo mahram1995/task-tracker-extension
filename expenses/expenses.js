@@ -237,7 +237,7 @@ function refreshExpenseFilters() {
 function renderExpenseSummary() {
   const totals = {
     lunch: 0, dinner: 0, conveyance: 0, nightAllowance: 0,
-    expenses: 0, billed: 0, received: 0, unbilled: 0,
+    expenses: 0, billed: 0, received: 0, unbilled: 0, replacementLeaveCount: 0,
   };
   entries.forEach((entry) => {
     const entryTotal = amountFields.reduce((total, [field]) => {
@@ -250,6 +250,7 @@ function renderExpenseSummary() {
     if (["paid", "received"].includes(String(entry.paymentStatus || "").trim().toLowerCase())) {
       totals.received += entryTotal;
     }
+    if (entry.isReplacementLeave) totals.replacementLeaveCount += 1;
     ["lunch", "dinner", "conveyance", "nightAllowance"].forEach((field) => {
       const amount = Number(entry[field]);
       if (Number.isFinite(amount)) totals[field] += amount;
@@ -267,6 +268,7 @@ function renderExpenseSummary() {
   $("summary-billed").textContent = format(totals.billed);
   $("summary-received").textContent = format(totals.received);
   $("summary-unbilled").textContent = format(totals.unbilled);
+  $("summary-replacement-leave-count").textContent = String(totals.replacementLeaveCount + 'Days');
 }
 
 function renderEntries() {
@@ -275,10 +277,12 @@ function renderEntries() {
   const query = $("expense-search").value.trim().toLowerCase();
   const billedFilter = $("billed-filter").value;
   const paymentStatusFilter = $("payment-status-filter").value;
+  const replacementLeaveFilter = $("expense-replacement-filter").value;
   const clientFilter = $("expense-client-filter").value;
   const matches = entries
     .filter((entry) => (billedFilter === "" || String(entry.isBilled) === billedFilter) &&
       (!paymentStatusFilter || normalizePaymentStatus(entry.paymentStatus) === paymentStatusFilter) &&
+      (!replacementLeaveFilter || String(Boolean(entry.isReplacementLeave)) === replacementLeaveFilter) &&
       (!clientFilter || String(entry.client || "").trim() === clientFilter) &&
       (!query || [entry.client, entry.details, entry.remark, normalizePaymentStatus(entry.paymentStatus)]
         .some((value) => String(value || "").toLowerCase().includes(query))))
@@ -298,13 +302,14 @@ function renderEntries() {
       <td class="details">${esc(entry.details) || "—"}</td>
       <td class="bill-flag">${entry.isBilled ? "Yes" : "No"}</td>
       <td>${esc(normalizePaymentStatus(entry.paymentStatus))}</td>
-      <td class="replacement-flag">${entry.isReplacementLeave ? "Yes" : "No"}</td>
-      <td class="client">${esc(entry.client)}</td>
-      <td class="remark">${esc(entry.remark) || "—"}</td>
-      <td>${esc(entry.outTime) || "—"}</td>
+      <td class="client" title="${esc(entry.client)}">${esc(entry.client)}</td>
       <td class="actions-cell">
-        <button type="button" class="ghost" data-action="edit" data-id="${esc(entry.entryId)}">Edit</button>
-        <button type="button" class="ghost danger" data-action="delete" data-id="${esc(entry.entryId)}">Delete</button>
+        <button type="button" class="ghost icon-button" data-action="edit" data-id="${esc(entry.entryId)}" aria-label="Edit expense" title="Edit expense">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+        </button>
+        <button type="button" class="ghost danger icon-button" data-action="delete" data-id="${esc(entry.entryId)}" aria-label="Delete expense" title="Delete expense">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>
+        </button>
       </td>
     </tr>`).join("");
   $("expenses-empty").hidden = matches.length > 0;
@@ -428,7 +433,7 @@ $("expense-client").addEventListener("change", () => {
 });
 $("expense-search").addEventListener("input", () => { page = 1; renderEntries(); });
 $("billed-filter").addEventListener("change", () => { page = 1; renderEntries(); });
-["payment-status-filter", "expense-client-filter"].forEach((id) => {
+["payment-status-filter", "expense-replacement-filter", "expense-client-filter"].forEach((id) => {
   $(id).addEventListener("change", () => { page = 1; renderEntries(); });
 });
 $("expenses-pagination").addEventListener("click", (event) => {

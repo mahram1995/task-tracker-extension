@@ -13,6 +13,7 @@
 .expense-filters #expense-search { width: 150px; min-width: 150px; }
 .expense-filters #billed-filter { width: 100px; }
 .expense-filters #payment-status-filter { width: 165px; }
+.expense-filters #expense-replacement-filter { width: 145px; }
 .expense-filters #expense-client-filter { width: 105px; }
 .expense-filters button { padding-right: 10px; padding-left: 10px; white-space: nowrap; }
 .expense-summary {
@@ -37,16 +38,44 @@
   color: var(--accent); font-weight: 700;
 }
 .expense-summary-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
-#expenses-table { min-width: 1650px; }
+#expenses-table { min-width: 1350px; }
+#expenses-table th:nth-child(2),
+#expenses-table td:nth-child(2) { width: 84px; min-width: 84px; }
+#expenses-table th:nth-child(3),
+#expenses-table td:nth-child(3) { width: 84px; min-width: 84px; }
+#expenses-table th:nth-child(4),
+#expenses-table td:nth-child(4) { width: 105px; min-width: 105px; }
+#expenses-table th:nth-child(5),
+#expenses-table td:nth-child(5) { width: 84px; min-width: 84px; }
+#expenses-table th:nth-child(6),
+#expenses-table td:nth-child(6) { width: 94px; min-width: 94px; }
+#expenses-table th:nth-child(6),
+#expenses-table th:nth-child(9) {
+  white-space: normal; text-align: center; line-height: 1.15;
+}
+#expenses-table th:nth-child(9),
+#expenses-table td:nth-child(9) { width: 100px; min-width: 100px; }
+#expenses-table th:nth-child(10),
+#expenses-table td:nth-child(10) { width: 96px; }
+#expenses-table td:nth-child(10) {
+  min-width: 0; max-width: 112px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
 #expenses-table td.amount,
 #expenses-table th.amount { text-align: right; white-space: nowrap; }
-#expenses-table td.details,
-#expenses-table td.remark { max-width: 260px; min-width: 150px; white-space: pre-wrap; overflow-wrap: anywhere; }
-#expenses-table td.client { min-width: 130px; }
-#expenses-table td.bill-flag,
-#expenses-table td.replacement-flag { white-space: nowrap; }
-#expenses-table td.actions-cell { white-space: nowrap; text-align: right; }
-#expenses-table td.actions-cell button { height: 30px; padding: 0 10px; font-size: 13px; }
+#expenses-table td.details { max-width: 260px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#expenses-table td.bill-flag { white-space: nowrap; }
+#expenses-table td.actions-cell {
+  width: 80px; min-width: 80px; padding: 0;
+  white-space: nowrap; text-align: right;
+}
+#expenses-table td.actions-cell button.icon-button {
+  width: 30px; height: 30px; margin-left: 2px; padding: 0;
+}
+#expenses-table td.actions-cell svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
 #expense-form { max-height: 85vh; overflow-y: auto; }
 #expense-form textarea {
   width: 100%; padding: 8px 10px; resize: vertical;
@@ -84,3 +113,6 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .expense-summary-columns { grid-template-columns: 1fr; gap: 12px; }
   .expense-summary-billing { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--line); }
 }
+#expenses-table th,
+#expenses-table td { padding: 0px 2px 0px 2px; }
+.expenses-page main { width: 98%; }

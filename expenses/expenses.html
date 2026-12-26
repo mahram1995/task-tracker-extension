@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="../shared/app.css">
   <link rel="stylesheet" href="expenses.css">
 </head>
-<body class="tracker-locked">
+<body class="tracker-locked expenses-page">
   <header class="top">
     <h1>Task log</h1>
     <nav class="tabs" aria-label="Main navigation">
@@ -35,6 +35,11 @@
           <select id="payment-status-filter" aria-label="Filter by payment status">
             <option value="">All payment statuses</option>
           </select>
+          <select id="expense-replacement-filter" aria-label="Filter by replacement leave">
+            <option value="">All replacement leave</option>
+            <option value="true">Replacement leave</option>
+            <option value="false">No replacement leave</option>
+          </select>
           <select id="expense-client-filter" aria-label="Filter by client">
             <option value="">All clients</option>
           </select>
@@ -57,6 +62,7 @@
             <div><span>Billed amount:</span><strong id="summary-billed">0.00</strong></div>
             <div><span>Unbilled amount:</span><strong id="summary-unbilled">0.00</strong></div>
             <div><span>Received amount:</span><strong id="summary-received">0.00</strong></div>
+            <div><span>Replacement leave:</span><strong id="summary-replacement-leave-count">0</strong></div>
           </div>
         </div>
         <p class="expense-summary-note">All saved expenses; total includes every category and ignores list filters.</p>
@@ -67,8 +73,8 @@
         <thead>
           <tr>
             <th>Date</th><th>Breakfast</th><th>Lunch</th><th>Conveyance</th><th>Dinner</th>
-            <th>Night allowance</th><th>Details</th><th>Is billed</th><th>Payment status</th>
-            <th>Replacement leave</th><th>Client</th><th>Remark</th><th>Out time</th><th></th>
+            <th>Night<br>allowance</th><th>Details</th><th>Is billed</th><th>Payment<br>status</th>
+            <th>Client</th><th></th>
           </tr>
         </thead>
         <tbody></tbody>
