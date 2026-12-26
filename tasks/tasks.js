@@ -128,7 +128,9 @@ $("tasks-table").addEventListener("click", async (event) => {
   const task = tasks.find((item) => String(item.id) === button.dataset.id);
   if (!task) return;
   if (button.dataset.act === "details") {
-    window.location.href = `details.html?id=${encodeURIComponent(task.id)}`;
+    const detailUrl = `tasks/details.html?id=${encodeURIComponent(task.id)}`;
+    if (typeof TaskTracker.navigate === "function") TaskTracker.navigate(detailUrl);
+    else window.location.href = `details.html?id=${encodeURIComponent(task.id)}`;
     return;
   }
   if (button.dataset.act === "edit") openDialog(task);

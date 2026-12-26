@@ -1,10 +1,10 @@
 "use strict";
 
 const { $, pretty, esc, badge } = TaskTracker;
-const taskId = new URLSearchParams(window.location.search).get("id");
 const noteSubmitButton = $("note-form").querySelector('button[type="submit"]');
 let task;
 let editingNoteId = null;
+let taskLoadId = 0;
 noteSubmitButton.disabled = true;
 
 function showNoteStatus(message, isError) {
@@ -128,28 +128,53 @@ $("notes-list").addEventListener("submit", async (event) => {
   }
 });
 
-(async function initTaskDetailsPage() {
+async function openTaskDetails(taskId) {
+  const loadId = ++taskLoadId;
   await TaskTracker.init();
-  task = TaskTracker.getTasks().find((item) => String(item.id) === taskId);
+  if (loadId !== taskLoadId) return;
+
+  task = TaskTracker.getTasks().find((item) => String(item.id) === String(taskId || ""));
+  editingNoteId = null;
+  noteSubmitButton.disabled = true;
+  $("note-text").value = "";
   if (!task) {
     $("task-not-found").hidden = false;
     $("task-detail-content").hidden = true;
+    showNoteStatus("");
     return;
   }
+  $("task-not-found").hidden = true;
   $("task-detail-content").hidden = false;
   renderTaskDetails();
   showNoteStatus("Loading notes…");
   try {
     await TaskTracker.loadTaskNotes();
+    if (loadId !== taskLoadId) return;
     renderNotes();
     showNoteStatus(TaskTracker.isGoogleSheetsReady()
       ? "Notes are synced with Google Sheets."
       : "Notes are stored on this device until Google Sheets is connected.");
   } catch (error) {
+    if (loadId !== taskLoadId) return;
     console.error("Could not load task notes:", error);
     renderNotes();
     showNoteStatus(`Could not sync notes with Sheet2: ${error.message}`, true);
   } finally {
-    noteSubmitButton.disabled = false;
+    if (loadId === taskLoadId) noteSubmitButton.disabled = false;
   }
-})();
+}
+
+window.addEventListener("tracker:task-detail", (event) => {
+  openTaskDetails(event.detail).catch((error) => {
+    console.error("Could not load task details:", error);
+    showNoteStatus(`Could not load task details: ${error.message}`, true);
+    noteSubmitButton.disabled = true;
+  });
+});
+
+if (!document.body.classList.contains("spa-app")) {
+  openTaskDetails(new URLSearchParams(window.location.search).get("id")).catch((error) => {
+    console.error("Could not load task details:", error);
+    showNoteStatus(`Could not load task details: ${error.message}`, true);
+  });
+}

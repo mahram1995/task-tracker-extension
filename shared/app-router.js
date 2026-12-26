@@ -1,0 +1,204 @@
+const appRoot = new URL("../", import.meta.url);
+const appUrl = new URL("app.html", appRoot);
+const routes = {
+  dashboard: {
+    page: "dashboard/dashboard.html",
+    module: "dashboard/dashboard.js",
+    title: "Dashboard"
+  },
+  tasks: {
+    page: "tasks/tasks.html",
+    module: "tasks/tasks.js",
+    title: "Tasks"
+  },
+  "task-details": {
+    page: "tasks/details.html",
+    module: "tasks/details.js",
+    title: "Task details"
+  },
+  reports: {
+    page: "reports/reports.html",
+    module: "reports/reports.js",
+    title: "Reports"
+  },
+  expenses: {
+    page: "expenses/expenses.html",
+    module: "expenses/expenses.js",
+    title: "Expenses"
+  },
+  settings: {
+    page: "settings/settings.html",
+    module: "settings/settings.js",
+    title: "Settings"
+  }
+};
+const pageRoutes = new Map(
+  Object.entries(routes).map(([route, definition]) => [
+    new URL(definition.page, appRoot).pathname,
+    route
+  ])
+);
+const viewsRoot = document.getElementById("app-views");
+const views = new Map();
+const navigationLinks = document.querySelectorAll("[data-app-route]");
+
+function resolveRoute(url) {
+  if (url.origin !== appUrl.origin) return null;
+
+  if (url.pathname === appUrl.pathname) {
+    const route = url.searchParams.get("route") || "dashboard";
+    if (!routes[route]) return null;
+    const params = new URLSearchParams(url.search);
+    params.delete("route");
+    return { route, params };
+  }
+
+  const route = pageRoutes.get(url.pathname);
+  return route ? { route, params: new URLSearchParams(url.search) } : null;
+}
+
+function appRouteUrl(route, params) {
+  const url = new URL(appUrl.href);
+  url.searchParams.set("route", route);
+  params.forEach((value, key) => {
+    if (key !== "route") url.searchParams.append(key, value);
+  });
+  return url;
+}
+
+async function loadView(route, definition) {
+  const pageUrl = new URL(definition.page, appRoot);
+  const response = await fetch(pageUrl);
+  if (!response.ok) {
+    throw new Error(`Could not load ${definition.page} (${response.status}).`);
+  }
+
+  const pageDocument = new DOMParser().parseFromString(await response.text(), "text/html");
+  const pageMain = pageDocument.querySelector("main");
+  if (!pageMain) throw new Error(`The ${definition.page} page has no main content.`);
+
+  const view = document.createElement("div");
+  view.className = "spa-view";
+  view.id = `view-${route}`;
+  view.hidden = true;
+
+  const main = document.importNode(pageMain, true);
+  main.querySelectorAll("a[href]").forEach((link) => {
+    link.href = new URL(link.getAttribute("href"), pageUrl).href;
+  });
+  view.appendChild(main);
+
+  pageDocument.querySelectorAll("dialog").forEach((dialog) => {
+    view.appendChild(document.importNode(dialog, true));
+  });
+
+  viewsRoot.appendChild(view);
+  views.set(route, view);
+}
+
+function activateRoute(route, params, notify = true) {
+  if (!routes[route] || !views.has(route)) {
+    throw new Error(`The tracker route "${route}" is unavailable.`);
+  }
+
+  for (const [viewRoute, view] of views) {
+    view.hidden = viewRoute !== route;
+  }
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  document.body.classList.toggle("expenses-page", route === "expenses");
+  document.title = `${routes[route].title} - Daily Task Tracker`;
+
+  const activeNavigationRoute = route === "task-details" ? "tasks" : route;
+  navigationLinks.forEach((link) => {
+    const active = link.dataset.appRoute === activeNavigationRoute;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+
+  if (notify && route === "task-details") {
+    window.dispatchEvent(new CustomEvent("tracker:task-detail", {
+      detail: params.get("id")
+    }));
+  }
+}
+
+function navigate(routeInfo, replace = false) {
+  const targetUrl = appRouteUrl(routeInfo.route, routeInfo.params);
+  if (targetUrl.href !== window.location.href) {
+    if (replace) window.history.replaceState({ route: routeInfo.route }, "", targetUrl);
+    else window.history.pushState({ route: routeInfo.route }, "", targetUrl);
+  }
+  activateRoute(routeInfo.route, routeInfo.params);
+  window.scrollTo(0, 0);
+}
+
+function showStartupError(error) {
+  console.error("Could not start the task tracker app:", error);
+  const overlay = document.getElementById("tracker-lock-overlay");
+  const card = overlay && overlay.querySelector(".tracker-lock-card");
+
+  if (card) {
+    const heading = document.createElement("h2");
+    heading.textContent = "Tracker could not load";
+    const message = document.createElement("p");
+    message.setAttribute("role", "alert");
+    message.textContent = error instanceof Error ? error.message : String(error);
+    card.replaceChildren(heading, message);
+    overlay.hidden = false;
+  } else {
+    window.alert(`Tracker could not load: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function startApp() {
+  if (!viewsRoot) throw new Error("The tracker app view container is missing.");
+
+  const initialRoute = resolveRoute(new URL(window.location.href));
+  if (!initialRoute) throw new Error("The requested tracker page is not recognized.");
+
+  await Promise.all(
+    Object.entries(routes).map(([route, definition]) => loadView(route, definition))
+  );
+
+  navigate(initialRoute, true);
+  for (const definition of Object.values(routes)) {
+    await import(new URL(definition.module, appRoot).href);
+  }
+  if (initialRoute.route === "task-details") {
+    window.dispatchEvent(new CustomEvent("tracker:task-detail", {
+      detail: initialRoute.params.get("id")
+    }));
+  }
+}
+
+document.addEventListener("click", (event) => {
+  if (event.defaultPrevented || event.button !== 0 ||
+      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+  const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (!anchor || anchor.target && anchor.target !== "_self" || anchor.hasAttribute("download")) return;
+
+  const routeInfo = resolveRoute(new URL(anchor.href));
+  if (!routeInfo) return;
+
+  event.preventDefault();
+  navigate(routeInfo);
+});
+
+window.addEventListener("popstate", () => {
+  const routeInfo = resolveRoute(new URL(window.location.href));
+  if (!routeInfo) {
+    showStartupError(new Error("The requested tracker page is not recognized."));
+    return;
+  }
+  navigate(routeInfo, true);
+});
+
+window.TaskTracker.navigate = (href) => {
+  const routeInfo = resolveRoute(new URL(href, appRoot));
+  if (!routeInfo) throw new Error(`Cannot navigate to "${href}" inside the tracker app.`);
+  navigate(routeInfo);
+};
+
+startApp().catch(showStartupError);

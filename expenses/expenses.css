@@ -38,7 +38,7 @@
   color: var(--accent); font-weight: 700;
 }
 .expense-summary-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
-#expenses-table { min-width: 1350px; }
+
 #expenses-table th:nth-child(2),
 #expenses-table td:nth-child(2) { width: 84px; min-width: 84px; }
 #expenses-table th:nth-child(3),
@@ -86,6 +86,7 @@
 #expense-form input:not([type="checkbox"]),
 #expense-form select,
 #expense-form textarea { width: 100%; font-weight: 400; }
+#expense-form #expense-date { width: 100px; }
 #expense-form input[type="number"],
 #expense-form input[type="time"] {
   height: 36px; padding: 0 10px; border: 1px solid var(--line);

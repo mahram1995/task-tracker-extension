@@ -1,12 +1,32 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta http-equiv="refresh" content="0;url=dashboard/dashboard.html">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Daily Task Tracker</title>
+  <link rel="stylesheet" href="shared/app.css">
+  <link rel="stylesheet" href="dashboard/dashboard.css">
+  <link rel="stylesheet" href="tasks/tasks.css">
+  <link rel="stylesheet" href="tasks/details.css">
+  <link rel="stylesheet" href="reports/reports.css">
+  <link rel="stylesheet" href="expenses/expenses.css">
+  <link rel="stylesheet" href="settings/settings.css">
 </head>
-<body>
-  <p>Opening dashboard… <a href="dashboard/dashboard.html">Continue</a></p>
+<body class="tracker-locked spa-app">
+  <header class="top">
+    <h1>Task log</h1>
+    <nav class="tabs" aria-label="Main navigation">
+      <a class="tab" href="?route=dashboard" data-app-route="dashboard">Dashboard</a>
+      <a class="tab" href="?route=tasks" data-app-route="tasks">Tasks</a>
+      <a class="tab" href="?route=reports" data-app-route="reports">Reports</a>
+      <a class="tab" href="?route=expenses" data-app-route="expenses">Expenses</a>
+      <a class="tab" href="?route=settings" data-app-route="settings">Settings</a>
+    </nav>
+  </header>
+  <div id="app-views"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="shared/shared.js"></script>
+  <script src="vendor/fflate.js"></script>
+  <script type="module" src="shared/app-router.js"></script>
 </body>
 </html>
