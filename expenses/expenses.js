@@ -242,7 +242,9 @@ function renderExpenseSummary() {
     totals.expenses += entryTotal;
     if (entry.isBilled) totals.billed += entryTotal;
     else totals.unbilled += entryTotal;
-    if (String(entry.paymentStatus || "").trim().toLowerCase() === "paid") totals.received += entryTotal;
+    if (["paid", "received"].includes(String(entry.paymentStatus || "").trim().toLowerCase())) {
+      totals.received += entryTotal;
+    }
     ["lunch", "dinner", "conveyance", "nightAllowance"].forEach((field) => {
       const amount = Number(entry[field]);
       if (Number.isFinite(amount)) totals[field] += amount;

@@ -20,44 +20,47 @@
   </header>
   <main>
     <div class="expense-heading">
-      <div class="report-head">
-        <h2>Daily meals and conveyance</h2>
-        <p>Track daily expenses, mark bills for payment, or import an Excel workbook.</p>
+      <div class="expense-title-row">
+        <div class="report-head">
+          <h2>Daily meals and conveyance</h2>
+          <p>Track daily expenses, mark bills for payment, or import an Excel workbook.</p>
+        </div>
+        <div class="expense-filters" role="group" aria-label="Filter expenses">
+          <input id="expense-search" type="search" placeholder="Search client or details" aria-label="Search expenses">
+          <select id="billed-filter" aria-label="Filter by billing status">
+            <option value="">All bills</option>
+            <option value="false">Not billed</option>
+            <option value="true">Billed</option>
+          </select>
+          <select id="payment-status-filter" aria-label="Filter by payment status">
+            <option value="">All payment statuses</option>
+          </select>
+          <select id="expense-client-filter" aria-label="Filter by client">
+            <option value="">All clients</option>
+          </select>
+          <button id="import-expenses" class="ghost">Import Excel</button>
+          <input id="expense-file" type="file" accept=".xlsx" hidden>
+          <button id="add-expense" class="primary">Add expense</button>
+        </div>
       </div>
       <section class="expense-summary" aria-labelledby="expense-summary-title">
         <h3 id="expense-summary-title">Expense summary</h3>
-        <div class="expense-summary-row expense-summary-expenses" aria-live="polite">
-          <div><span>Lunch:</span><strong id="summary-lunch">0.00</strong></div>
-          <div><span>Dinner:</span><strong id="summary-dinner">0.00</strong></div>
-          <div><span>Conveyance:</span><strong id="summary-conveyance">0.00</strong></div>
-          <div><span>Night allowance:</span><strong id="summary-night-allowance">0.00</strong></div>
-          <div class="summary-highlight"><span>Total expenses:</span><strong id="summary-total">0.00</strong></div>
-        </div>
-        <div class="expense-summary-row expense-summary-billing">
-          <div><span>Billed amount:</span><strong id="summary-billed">0.00</strong></div>
-          <div><span>Unbilled amount:</span><strong id="summary-unbilled">0.00</strong></div>
-          <div><span>Received amount:</span><strong id="summary-received">0.00</strong></div>
+        <div class="expense-summary-columns" aria-live="polite">
+          <div class="expense-summary-list">
+            <div><span>Lunch:</span><strong id="summary-lunch">0.00</strong></div>
+            <div><span>Dinner:</span><strong id="summary-dinner">0.00</strong></div>
+            <div><span>Conveyance:</span><strong id="summary-conveyance">0.00</strong></div>
+            <div><span>Night allowance:</span><strong id="summary-night-allowance">0.00</strong></div>
+            <div class="summary-highlight"><span>Total expenses:</span><strong id="summary-total">0.00</strong></div>
+          </div>
+          <div class="expense-summary-list expense-summary-billing">
+            <div><span>Billed amount:</span><strong id="summary-billed">0.00</strong></div>
+            <div><span>Unbilled amount:</span><strong id="summary-unbilled">0.00</strong></div>
+            <div><span>Received amount:</span><strong id="summary-received">0.00</strong></div>
+          </div>
         </div>
         <p class="expense-summary-note">All saved expenses; total includes every category and ignores list filters.</p>
       </section>
-    </div>
-    <div class="toolbar expense-toolbar">
-      <input id="expense-search" type="search" placeholder="Search client or details" aria-label="Search expenses">
-      <select id="billed-filter" aria-label="Filter by billing status">
-        <option value="">All bills</option>
-        <option value="false">Not billed</option>
-        <option value="true">Billed</option>
-      </select>
-      <select id="payment-status-filter" aria-label="Filter by payment status">
-        <option value="">All payment statuses</option>
-      </select>
-      <select id="expense-client-filter" aria-label="Filter by client">
-        <option value="">All clients</option>
-      </select>
-      <span class="spacer"></span>
-      <button id="import-expenses" class="ghost">Import Excel</button>
-      <input id="expense-file" type="file" accept=".xlsx" hidden>
-      <button id="add-expense" class="primary">Add expense</button>
     </div>
     <div class="table-wrap">
       <table id="expenses-table">
