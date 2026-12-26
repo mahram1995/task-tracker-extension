@@ -93,6 +93,19 @@ h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
 .tracker-lock-card #tracker-lock-show-hint { justify-self: start; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .tab { border: 0; background: none; padding: 8px 14px; border-radius: 8px; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.tab-menu { position: relative; }
+.tab-menu > summary { list-style: none; }
+.tab-menu > summary::-webkit-details-marker { display: none; }
+.tab-menu.active > summary, .tab-menu[open] > summary { background: color-mix(in srgb, var(--accent-ink) 20%, transparent); color: var(--accent-ink); }
+.tab-menu-items {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 20;
+  display: grid; min-width: 205px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, .16);
+}
+.top .tab-menu-items .tab { width: 100%; color: var(--ink); text-align: left; white-space: nowrap; }
+.top .tab-menu-items .tab:hover { background: var(--bg); }
+.top .tab-menu-items .tab.active { background: var(--accent-soft); color: var(--accent); }
 .tab:hover { background: var(--bg); }
 .tab.active { background: var(--accent-soft); color: var(--accent); }
 main { width: 90%; max-width: none; margin: 0 auto; padding: 24px 28px 60px; }

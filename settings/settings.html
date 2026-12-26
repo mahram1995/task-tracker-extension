@@ -16,6 +16,16 @@
       <a class="tab" href="../app.html?route=reports">Reports</a>
       <a class="tab" href="../app.html?route=expenses">Expenses</a>
       <a class="tab active" href="../app.html?route=settings" aria-current="page">Settings</a>
+      <details class="tab-menu">
+        <summary class="tab">Budget ▾</summary>
+        <div class="tab-menu-items">
+          <a class="tab" href="../app.html?route=budget-dashboard">Budget Dashboard</a>
+          <a class="tab" href="../app.html?route=budget-gl">Budget GL</a>
+          <a class="tab" href="../app.html?route=budget-item">Budget Item</a>
+          <a class="tab" href="../app.html?route=budget-declaration">Budget Declaration</a>
+          <a class="tab" href="../app.html?route=budget-transaction">Budget Transaction</a>
+        </div>
+      </details>
     </nav>
   </header>
   <main>
@@ -31,6 +41,18 @@
       <input id="sheet-id" type="text" aria-label="Google spreadsheet URL or ID" placeholder="Paste Google Sheet URL or ID">
       <button id="btn-connect-sheet" class="ghost">Connect Google Sheet</button>
       <button id="btn-sync-sheet" class="ghost" hidden>Sync now</button>
+    </section>
+    <section class="panel settings-lock-panel" aria-labelledby="lock-settings-title">
+      <h3 id="lock-settings-title">Password lock</h3>
+      <p id="lock-state-description">Password lock is enabled.</p>
+      <form id="lock-toggle-form" class="settings-lock-toggle-form">
+        <label for="lock-toggle-password">Current password
+          <input id="lock-toggle-password" type="password" autocomplete="current-password" required>
+        </label>
+        <p id="lock-toggle-status" role="status" aria-live="polite" hidden></p>
+        <button id="lock-toggle-button" class="ghost" type="submit">Turn off password lock</button>
+      </form>
+      <p class="settings-lock-help">Your password stays saved when the lock is off. Enter it again to turn the lock on or off.</p>
     </section>
     <section class="panel settings-password-panel">
       <h3>Tracker password</h3>

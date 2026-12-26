@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Budget GL - Daily Task Tracker</title>
+  <link rel="stylesheet" href="../../shared/app.css">
+  <link rel="stylesheet" href="budget-gl-account.css">
+</head>
+<body class="tracker-locked">
+  <header class="top">
+    <h1>Task log</h1>
+    <nav class="tabs" aria-label="Main navigation">
+      <a class="tab" href="../../app.html?route=dashboard">Dashboard</a>
+      <a class="tab" href="../../app.html?route=tasks">Tasks</a>
+      <a class="tab" href="../../app.html?route=reports">Reports</a>
+      <a class="tab" href="../../app.html?route=expenses">Expenses</a>
+      <a class="tab" href="../../app.html?route=settings">Settings</a>
+      <details class="tab-menu">
+        <summary class="tab">Budget ▾</summary>
+        <div class="tab-menu-items">
+          <a class="tab" href="../../app.html?route=budget-dashboard">Budget Dashboard</a>
+          <a class="tab active" href="../../app.html?route=budget-gl">Budget GL</a>
+          <a class="tab" href="../../app.html?route=budget-item">Budget Item</a>
+          <a class="tab" href="../../app.html?route=budget-declaration">Budget Declaration</a>
+          <a class="tab" href="../../app.html?route=budget-transaction">Budget Transaction</a>
+        </div>
+      </details>
+    </nav>
+  </header>
+  <main>
+    <div class="report-head">
+      <h2>Budget GL</h2>
+      <p>Manage the general ledger hierarchy and shared account categories.</p>
+    </div>
+    <div class="budget-gl-toolbar">
+      <button id="budget-gl-new-root" class="primary" type="button">Add root account</button>
+      <button id="budget-gl-add-child" class="ghost" type="button" disabled>Add child account</button>
+    </div>
+    <div class="budget-gl-layout">
+      <section class="panel budget-gl-tree-panel" aria-labelledby="budget-gl-tree-title">
+        <h3 id="budget-gl-tree-title">General ledger tree</h3>
+        <div class="budget-gl-tree-scroll">
+          <p id="budget-gl-empty" class="budget-gl-empty" hidden>No accounts yet. Add a root account to begin.</p>
+          <ul id="budget-gl-tree" class="budget-gl-tree" role="tree" aria-label="Budget GL accounts"></ul>
+        </div>
+      </section>
+      <section class="panel budget-gl-editor-panel" aria-labelledby="budget-gl-form-title">
+        <h3 id="budget-gl-form-title">New GL account</h3>
+        <p id="budget-gl-form-help">Account IDs are assigned automatically. Enter the account number.</p>
+        <form id="budget-gl-form" class="budget-gl-form" novalidate>
+          <label class="full-row" for="gl-account-name">Account name
+            <input id="gl-account-name" type="text" maxlength="120" required>
+          </label>
+          <label for="gl-parent-account-id">Parent account
+            <select id="gl-parent-account-id">
+              <option value="">Top-level account</option>
+            </select>
+          </label>
+          <label for="gl-category">GL category
+            <select id="gl-category" required></select>
+          </label>
+          <label for="gl-account-id">Account ID
+            <input id="gl-account-id" type="text" readonly>
+          </label>
+          <label for="gl-account-number">Account number
+            <input id="gl-account-number" type="number" min="1" step="1" required inputmode="numeric">
+          </label>
+          <label class="full-row" for="gl-amount">Amount
+            <input id="gl-amount" type="text" value="Available in a future operation" readonly>
+          </label>
+          <p class="budget-gl-amount-note full-row">Amount entry will be added in a future budget operation.</p>
+          <p id="budget-gl-status" class="budget-gl-message" role="status" aria-live="polite" hidden></p>
+          <div class="actions full-row">
+            <button id="budget-gl-save" class="primary" type="submit">Save account</button>
+            <button id="budget-gl-cancel" class="ghost" type="button" hidden>Cancel</button>
+            <button id="budget-gl-delete" class="danger" type="button" hidden>Delete account</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="../../shared/shared.js"></script>
+  <script type="module" src="budget-gl-account.js"></script>
+</body>
+</html>

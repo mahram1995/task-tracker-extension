@@ -1,0 +1,43 @@
+.budget-gl-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.budget-gl-layout {
+  display: grid; grid-template-columns: minmax(260px, .8fr) minmax(360px, 1.2fr);
+  gap: 16px; align-items: start;
+}
+.budget-gl-tree-panel, .budget-gl-editor-panel { min-width: 0; }
+.budget-gl-tree-panel h3, .budget-gl-editor-panel h3 { margin-top: 0; }
+.budget-gl-tree, .budget-gl-tree ul { margin: 0; padding-left: 18px; list-style: none; }
+.budget-gl-tree { padding-left: 0; }
+.budget-gl-tree-scroll { max-height: min(65vh, 620px); overflow: auto; overscroll-behavior: contain; }
+.budget-gl-tree li { margin: 0; }
+.budget-gl-tree li > ul { margin-left: 10px; border-left: 1px solid var(--line); }
+.budget-gl-tree-node {
+  display: flex; width: 100%; min-height: 28px; height: auto; justify-content: space-between;
+  gap: 8px; padding: 3px 7px; border-color: transparent; background: transparent;
+  text-align: left; font-weight: 500;
+}
+.budget-gl-tree-node:hover { background: var(--bg); }
+.budget-gl-tree-node.selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.budget-gl-tree-name { min-width: 0; overflow-wrap: anywhere; }
+.budget-gl-tree-meta { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
+.budget-gl-empty { color: var(--muted); }
+.budget-gl-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.budget-gl-form label { display: grid; min-width: 0; gap: 5px; font-size: 13px; font-weight: 600; }
+.budget-gl-form input, .budget-gl-form select {
+  width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit;
+}
+.budget-gl-form input[readonly] { background: var(--bg); color: var(--muted); }
+.budget-gl-form .full-row { grid-column: 1 / -1; }
+.budget-gl-form .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#budget-gl-delete { margin-left: auto; }
+.budget-gl-message { grid-column: 1 / -1; margin: 0; color: var(--muted); }
+.budget-gl-message.error { color: var(--danger); }
+.budget-gl-message.password-success { color: var(--accent); font-weight: 600; }
+.budget-gl-amount-note { margin: 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 800px) {
+  .budget-gl-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .budget-gl-form { grid-template-columns: 1fr; }
+  .budget-gl-form .full-row, .budget-gl-message { grid-column: auto; }
+}

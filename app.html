@@ -21,6 +21,16 @@
       <a class="tab" href="?route=reports" data-app-route="reports">Reports</a>
       <a class="tab" href="?route=expenses" data-app-route="expenses">Expenses</a>
       <a class="tab" href="?route=settings" data-app-route="settings">Settings</a>
+      <details id="budget-menu" class="tab-menu">
+        <summary class="tab" aria-haspopup="menu">Budget ▾</summary>
+        <div class="tab-menu-items" aria-label="Budget pages">
+          <a class="tab" href="?route=budget-dashboard" data-app-route="budget-dashboard">Budget Dashboard</a>
+          <a class="tab" href="?route=budget-gl" data-app-route="budget-gl">Budget GL</a>
+          <a class="tab" href="?route=budget-item" data-app-route="budget-item">Budget Item</a>
+          <a class="tab" href="?route=budget-declaration" data-app-route="budget-declaration">Budget Declaration</a>
+          <a class="tab" href="?route=budget-transaction" data-app-route="budget-transaction">Budget Transaction</a>
+        </div>
+      </details>
     </nav>
   </header>
   <div id="app-views"></div>

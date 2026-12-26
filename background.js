@@ -9,7 +9,12 @@ chrome.action.onClicked.addListener(async () => {
       "tasks/details.html",
       "reports/reports.html",
       "expenses/expenses.html",
-      "settings/settings.html"
+      "settings/settings.html",
+      "budget/budget-dashboard/budget-dashboard.html",
+      "budget/budget-gl-account/budget-gl-account.html",
+      "budget/budget-item/budget-item.html",
+      "budget/budget-declaration/budget-declaration.html",
+      "budget/budget-transaction/budget-transaction.html"
     ].map((page) => chrome.runtime.getURL(page))
   ];
   const [existing] = await chrome.tabs.query({ url: urls });

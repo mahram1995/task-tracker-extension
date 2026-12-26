@@ -7,6 +7,10 @@ window.TaskTracker = (() => {
   const LEGACY_SHEET_HEADERS = SHEET_HEADERS.slice(0, 8);
   const NOTE_HEADERS = ["taskId", "noteDate", "note", "noteId"];
   const EXPENSE_SHEET_NAME = "Convence_and_Lunch";
+  const BUDGET_GL_SHEET_NAME = "budget_gl";
+  const BUDGET_GL_ROOT_PARENT_ID = 10000;
+  const BUDGET_GL_HEADERS = ["accountId", "accountNumber", "accountName", "parentAccountId", "category", "amount"];
+  const GL_CATEGORIES = Object.freeze(["Assets", "Liabilities", "Equity", "Income", "Expenses"]);
   const EXPENSE_HEADERS = [
     "Date", "Breakfast", "Lunch", "Conveyance", "Dinner", "Night Allowance",
     "Details", "IsBilled", "Payment Status", "Is Replacement Leave", "Client",
@@ -63,9 +67,12 @@ window.TaskTracker = (() => {
   let tasks = [];
   let taskNotes = [];
   let expenseEntries = [];
+  let budgetGLAccounts = [];
+  let deletedBudgetGLAccountIds = new Set();
   let googleSheetId = "";
   let notesSheetReadyId = "";
   let expenseSheetReadyId = "";
+  let budgetGLSheetReadyId = "";
   let sheetRowCount = 0;
   let deletedTaskIds = new Set();
   let sheetsReady = false;
@@ -74,10 +81,12 @@ window.TaskTracker = (() => {
   let sheetRequestCount = 0;
   let sheetLoader;
   const LOCK_CONFIG_KEY = "taskTrackerPasswordLock";
+  const LOCK_ENABLED_KEY = "taskTrackerPasswordLockEnabled";
   const LOCK_ACTIVITY_KEY = "taskTrackerLockActivity";
   const LOCK_TIMEOUT_MS = 5 * 60 * 1000;
   const PASSWORD_ITERATIONS = 310000;
   let lockConfig = null;
+  let lockEnabled = true;
   let unlocked = false;
   let lockInitPromise = null;
   let lastActivity = 0;
@@ -164,6 +173,20 @@ window.TaskTracker = (() => {
     else localStorage.setItem(LOCK_CONFIG_KEY, JSON.stringify(config));
   }
 
+  async function readLockEnabled() {
+    if (hasChrome) {
+      const data = await chrome.storage.local.get(LOCK_ENABLED_KEY);
+      return data[LOCK_ENABLED_KEY] !== false;
+    }
+    const value = localStorage.getItem(LOCK_ENABLED_KEY);
+    return value === null || value !== "false";
+  }
+
+  async function writeLockEnabled(enabled) {
+    if (hasChrome) await chrome.storage.local.set({ [LOCK_ENABLED_KEY]: enabled });
+    else localStorage.setItem(LOCK_ENABLED_KEY, String(enabled));
+  }
+
   async function readLockActivity() {
     if (hasChrome && chrome.storage.session) {
       const data = await chrome.storage.session.get(LOCK_ACTIVITY_KEY);
@@ -205,6 +228,10 @@ window.TaskTracker = (() => {
   }
 
   function addLockButton() {
+    if (!lockEnabled || !lockConfig) {
+      $("tracker-lock-button")?.remove();
+      return;
+    }
     const header = document.querySelector("header.top");
     if (!header || $("tracker-lock-button")) return;
     const button = document.createElement("button");
@@ -244,13 +271,27 @@ window.TaskTracker = (() => {
     unlockWaiters.splice(0).forEach((resolve) => resolve());
   }
 
+  function applyLockEnabled(enabled) {
+    lockEnabled = enabled;
+    if (!lockEnabled && lockConfig && !unlocked) {
+      markUnlocked(Date.now());
+    } else if (lockEnabled && !unlocked && lockConfig) {
+      showLockScreen(false);
+    } else {
+      addLockButton();
+    }
+    document.dispatchEvent(new CustomEvent("tracker:lock-state-change", {
+      detail: { enabled: lockEnabled }
+    }));
+  }
+
   function lockLocally(message = "") {
-    if (!unlocked) return;
+    if (!lockEnabled || !unlocked) return;
     showLockScreen(Boolean(message && !lockConfig), message);
   }
 
   async function checkLockTimeout() {
-    if (!unlocked || idleCheckRunning) return;
+    if (!lockEnabled || !unlocked || idleCheckRunning) return;
     idleCheckRunning = true;
     try {
       const activity = await readLockActivity();
@@ -274,7 +315,7 @@ window.TaskTracker = (() => {
   }
 
   function recordLockActivity(event) {
-    if (!unlocked) return;
+    if (!lockEnabled || !unlocked) return;
     if (event.target instanceof Element && event.target.closest("#tracker-lock-button")) return;
     lastActivity = Date.now();
     if (lastActivity - lastActivityPersisted < 10000) return;
@@ -335,12 +376,18 @@ window.TaskTracker = (() => {
   setInterval(checkLockTimeout, 10000);
   if (hasChrome) {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && changes[LOCK_CONFIG_KEY]) {
-        lockConfig = changes[LOCK_CONFIG_KEY].newValue || null;
-        if (lockConfig && !unlocked) showLockScreen(false);
+      if (area === "local") {
+        if (changes[LOCK_CONFIG_KEY]) {
+          lockConfig = changes[LOCK_CONFIG_KEY].newValue || null;
+          if (lockConfig && lockEnabled && !unlocked) showLockScreen(false);
+        }
+        if (changes[LOCK_ENABLED_KEY]) {
+          applyLockEnabled(changes[LOCK_ENABLED_KEY].newValue !== false);
+        }
         return;
       }
       if (area !== "session" || !changes[LOCK_ACTIVITY_KEY]) return;
+      if (!lockEnabled) return;
       const timestamp = Number(changes[LOCK_ACTIVITY_KEY].newValue) || 0;
       if (!timestamp || Date.now() - timestamp >= LOCK_TIMEOUT_MS) lockLocally();
       else if (unlocked) lastActivity = timestamp;
@@ -358,6 +405,13 @@ window.TaskTracker = (() => {
       lockInitPromise = (async () => {
         try {
           lockConfig = await readLockConfig();
+          const storedEnabled = await readLockEnabled();
+          lockEnabled = !lockConfig || storedEnabled;
+          if (!lockConfig && !storedEnabled) await writeLockEnabled(true);
+          if (lockConfig && !lockEnabled) {
+            markUnlocked(Date.now());
+            return;
+          }
           if (lockConfig) {
             hexToBytes(lockConfig.salt);
             hexToBytes(lockConfig.verifier);
@@ -375,6 +429,21 @@ window.TaskTracker = (() => {
     }
     await lockInitPromise;
     if (!unlocked) await new Promise((resolve) => unlockWaiters.push(resolve));
+  }
+
+  async function setLockEnabled(currentPassword, enabled) {
+    if (!unlocked || !lockConfig) throw new Error("Unlock the tracker before changing its lock setting.");
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === lockEnabled) return;
+
+    const salt = hexToBytes(lockConfig.salt);
+    const expected = hexToBytes(lockConfig.verifier);
+    const actual = await passwordHash(currentPassword, salt);
+    if (!equalBytes(actual, expected)) throw new Error("Current password is incorrect.");
+
+    await writeLockEnabled(nextEnabled);
+    applyLockEnabled(nextEnabled);
+    if (nextEnabled) await activateUnlock();
   }
 
   async function changeLockPassword(currentPassword, newPassword) {
@@ -417,6 +486,20 @@ window.TaskTracker = (() => {
       }
       return JSON.parse(localStorage.getItem("expenseEntries") || "[]");
     },
+    async getBudgetGLAccounts() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("budgetGLAccounts");
+        return Array.isArray(data.budgetGLAccounts) ? data.budgetGLAccounts : [];
+      }
+      return JSON.parse(localStorage.getItem("budgetGLAccounts") || "[]");
+    },
+    async getDeletedBudgetGLAccountIds() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("deletedBudgetGLAccountIds");
+        return Array.isArray(data.deletedBudgetGLAccountIds) ? data.deletedBudgetGLAccountIds : [];
+      }
+      return JSON.parse(localStorage.getItem("deletedBudgetGLAccountIds") || "[]");
+    },
     async getSheetId() {
       if (!hasChrome) return "";
       return (await chrome.storage.local.get("googleSheetId")).googleSheetId || "";
@@ -451,6 +534,14 @@ window.TaskTracker = (() => {
     async setExpenseEntries(list) {
       if (hasChrome) await chrome.storage.local.set({ expenseEntries: list });
       else localStorage.setItem("expenseEntries", JSON.stringify(list));
+    },
+    async setBudgetGLAccounts(list) {
+      if (hasChrome) await chrome.storage.local.set({ budgetGLAccounts: list });
+      else localStorage.setItem("budgetGLAccounts", JSON.stringify(list));
+    },
+    async setDeletedBudgetGLAccountIds(list) {
+      if (hasChrome) await chrome.storage.local.set({ deletedBudgetGLAccountIds: list });
+      else localStorage.setItem("deletedBudgetGLAccountIds", JSON.stringify(list));
     },
   };
 
@@ -917,6 +1008,384 @@ window.TaskTracker = (() => {
     expenseSheetReadyId = sheetId;
   }
 
+  async function ensureBudgetGLSheet(sheetId) {
+    if (budgetGLSheetReadyId === sheetId) return;
+    let titles = await sheetTitles(sheetId);
+    if (!titles.includes(BUDGET_GL_SHEET_NAME)) {
+      try {
+        await sheetsApiRequest(sheetId, ":batchUpdate", {
+          method: "POST",
+          body: JSON.stringify({ requests: [{ addSheet: { properties: { title: BUDGET_GL_SHEET_NAME } } }] }),
+        });
+      } catch (error) {
+        titles = await sheetTitles(sheetId);
+        if (!titles.includes(BUDGET_GL_SHEET_NAME)) throw error;
+      }
+    }
+    budgetGLSheetReadyId = sheetId;
+  }
+
+  function validateBudgetGLAccounts(accounts) {
+    const byId = new Map();
+    accounts.forEach((account) => {
+      if (!Number.isSafeInteger(account.accountId) || account.accountId < 1) {
+        throw new Error("Budget GL accounts must have positive numeric account IDs.");
+      }
+      if (!Number.isSafeInteger(account.accountNumber) || account.accountNumber < 1) {
+        throw new Error(`Budget GL account ${account.accountId} must have a positive numeric account number.`);
+      }
+      if (!String(account.accountName || "").trim()) {
+        throw new Error(`Budget GL account ${account.accountId} has a blank account name.`);
+      }
+      if (!GL_CATEGORIES.includes(account.category)) {
+        throw new Error(`Budget GL account ${account.accountId} has an unsupported category.`);
+      }
+      if (byId.has(account.accountId)) {
+        throw new Error(`Budget GL has duplicate account ID ${account.accountId}.`);
+      }
+      if (account.parentAccountId != null &&
+          (!Number.isSafeInteger(account.parentAccountId) || account.parentAccountId < 1)) {
+        throw new Error(`Budget GL account ${account.accountId} has an invalid parent account ID.`);
+      }
+      byId.set(account.accountId, account);
+    });
+
+    accounts.forEach((account) => {
+      if (account.parentAccountId != null && !byId.has(account.parentAccountId)) {
+        throw new Error(`Budget GL account ${account.accountId} has a missing parent account.`);
+      }
+      const seen = new Set([account.accountId]);
+      let parentId = account.parentAccountId;
+      while (parentId != null) {
+        if (seen.has(parentId)) {
+          throw new Error(`Budget GL account ${account.accountId} has a parent cycle.`);
+        }
+        seen.add(parentId);
+        const parent = byId.get(parentId);
+        if (!parent) throw new Error(`Budget GL account ${account.accountId} has a missing parent account.`);
+        parentId = parent.parentAccountId;
+      }
+    });
+
+    const levelNumbers = new Set();
+    accounts.forEach((account) => {
+      const key = `${budgetGLAccountLevel(account, accounts)}:${account.accountNumber}`;
+      if (levelNumbers.has(key)) {
+        throw new Error(`Budget GL has a duplicate account number at the same hierarchy level: ${account.accountNumber}.`);
+      }
+      levelNumbers.add(key);
+    });
+  }
+
+  function parseBudgetGLInteger(value) {
+    const text = String(value ?? "").trim();
+    if (!/^\d+$/.test(text) && !/^\d{1,3}(,\d{3})+$/.test(text)) return NaN;
+    return Number(text.replace(/,/g, ""));
+  }
+
+  function normalizeBudgetGLCategory(value, rowNumber) {
+    const normalized = String(value ?? "").trim().toLowerCase().replace(/[^a-z]/g, "");
+    const categories = {
+      asset: "Assets",
+      assets: "Assets",
+      liability: "Liabilities",
+      liabilities: "Liabilities",
+      equity: "Equity",
+      ownersequity: "Equity",
+      ownerssequity: "Equity",
+      income: "Income",
+      expense: "Expenses",
+      expenses: "Expenses",
+    };
+    const category = categories[normalized];
+    if (!category) {
+      throw new Error(`${BUDGET_GL_SHEET_NAME} has an unsupported GL category on row ${rowNumber}.`);
+    }
+    return category;
+  }
+
+  async function readSheetBudgetGL(sheetId) {
+    const result = await sheetsRequest(sheetId, `'${BUDGET_GL_SHEET_NAME}'!A:F`, { method: "GET" });
+    const values = result.values || [];
+    if (!values.length) {
+      await sheetsRequest(sheetId, `'${BUDGET_GL_SHEET_NAME}'!A1:F`, {
+        method: "PUT",
+        body: JSON.stringify({ majorDimension: "ROWS", values: [BUDGET_GL_HEADERS] }),
+      });
+      return { accounts: [], rowCount: 1 };
+    }
+
+    const header = values[0].map((cell) => String(cell).trim());
+    const requiredHeaders = BUDGET_GL_HEADERS.slice(0, 5);
+    if (!requiredHeaders.every((name, index) => header[index] === name) ||
+        (header.length > requiredHeaders.length && header[requiredHeaders.length] !== BUDGET_GL_HEADERS[requiredHeaders.length])) {
+      throw new Error(`${BUDGET_GL_SHEET_NAME} must have these columns in row 1: ${requiredHeaders.join(", ")} (amount is optional).`);
+    }
+
+    const ids = new Set();
+    const rows = values.slice(1).map((row, index) => ({ row, rowNumber: index + 2 }))
+      .filter(({ row }) => row.some((cell) => String(cell ?? "").trim() !== ""));
+    const firstRow = rows[0] && rows[0].row;
+    const reversedNameAndNumber = firstRow &&
+      Number.isNaN(parseBudgetGLInteger(firstRow[1])) &&
+      !Number.isNaN(parseBudgetGLInteger(firstRow[2]));
+    const accounts = rows.map(({ row, rowNumber }) => {
+      const accountId = parseBudgetGLInteger(row[0]);
+      const accountNumber = parseBudgetGLInteger(row[reversedNameAndNumber ? 2 : 1]);
+      const accountName = String(row[reversedNameAndNumber ? 1 : 2] ?? "").trim();
+      const rawParentId = String(row[3] ?? "").trim();
+      const parentAccountId = rawParentId ? parseBudgetGLInteger(rawParentId) : null;
+      const category = normalizeBudgetGLCategory(row[4], rowNumber);
+      if (!Number.isSafeInteger(accountId) || accountId < 1) {
+        throw new Error(`${BUDGET_GL_SHEET_NAME} has an invalid account ID on row ${rowNumber}.`);
+      }
+      if (ids.has(accountId)) {
+        throw new Error(`${BUDGET_GL_SHEET_NAME} has a duplicate account ID on row ${rowNumber}.`);
+      }
+      if (!Number.isSafeInteger(accountNumber) || accountNumber < 1) {
+        throw new Error(`${BUDGET_GL_SHEET_NAME} has an invalid account number on row ${rowNumber}.`);
+      }
+      if (!accountName) throw new Error(`${BUDGET_GL_SHEET_NAME} has a blank account name on row ${rowNumber}.`);
+      if (parentAccountId != null && (!Number.isSafeInteger(parentAccountId) || parentAccountId < 1)) {
+        throw new Error(`${BUDGET_GL_SHEET_NAME} has an invalid parent account ID on row ${rowNumber}.`);
+      }
+      if (!GL_CATEGORIES.includes(category)) {
+        throw new Error(`${BUDGET_GL_SHEET_NAME} has an unsupported GL category on row ${rowNumber}.`);
+      }
+      ids.add(accountId);
+      return {
+        accountId,
+        accountNumber,
+        accountName,
+        parentAccountId,
+        category,
+        amount: String(row[5] ?? ""),
+        synced: true,
+      };
+    });
+    if (!ids.has(BUDGET_GL_ROOT_PARENT_ID)) {
+      accounts.forEach((account) => {
+        if (account.parentAccountId === BUDGET_GL_ROOT_PARENT_ID) account.parentAccountId = null;
+      });
+    }
+    validateBudgetGLAccounts(accounts);
+    return { accounts, rowCount: values.length };
+  }
+
+  async function writeSheetBudgetGL(sheetId, accounts, existingRowCount) {
+    const values = [
+      BUDGET_GL_HEADERS,
+      ...accounts.map((account) => [
+        account.accountId,
+        account.accountNumber,
+        account.accountName,
+        account.parentAccountId ?? "",
+        account.category,
+        account.amount ?? "",
+      ]),
+    ];
+    while (values.length < existingRowCount) values.push(Array(BUDGET_GL_HEADERS.length).fill(""));
+    await sheetsRequest(sheetId, `'${BUDGET_GL_SHEET_NAME}'!A1:F`, {
+      method: "PUT",
+      body: JSON.stringify({ majorDimension: "ROWS", values }),
+    });
+  }
+
+  function getBudgetGLAccounts() {
+    return budgetGLAccounts.map((account) => ({ ...account }));
+  }
+
+  function notifyBudgetGLAccounts() {
+    document.dispatchEvent(new CustomEvent("tracker:budget-gl-changed", {
+      detail: { accounts: getBudgetGLAccounts() },
+    }));
+  }
+
+  async function syncBudgetGLAccounts() {
+    await ensureBudgetGLSheet(googleSheetId);
+    const sheet = await readSheetBudgetGL(googleSheetId);
+    const accountsById = new Map(sheet.accounts.map((account) => [account.accountId, account]));
+    let needsWrite = false;
+
+    deletedBudgetGLAccountIds.forEach((accountId) => {
+      if (accountsById.delete(accountId)) needsWrite = true;
+    });
+    budgetGLAccounts.forEach((account) => {
+      if (deletedBudgetGLAccountIds.has(account.accountId)) return;
+      const remote = accountsById.get(account.accountId);
+      if (account.synced && remote) accountsById.set(account.accountId, remote);
+      else {
+        accountsById.set(account.accountId, { ...account, synced: false });
+        needsWrite = true;
+      }
+    });
+
+    const mergedAccounts = [...accountsById.values()].sort((first, second) => first.accountId - second.accountId);
+    validateBudgetGLAccounts(mergedAccounts);
+    if (needsWrite || mergedAccounts.length !== sheet.accounts.length) {
+      await writeSheetBudgetGL(googleSheetId, mergedAccounts, sheet.rowCount);
+    }
+    budgetGLAccounts = mergedAccounts.map((account) => ({ ...account, synced: true }));
+    await store.setBudgetGLAccounts(budgetGLAccounts);
+    notifyBudgetGLAccounts();
+    return getBudgetGLAccounts();
+  }
+
+  async function loadBudgetGLAccounts() {
+    budgetGLAccounts = await store.getBudgetGLAccounts();
+    validateBudgetGLAccounts(budgetGLAccounts);
+    if (googleSheetId && sheetsReady) return syncBudgetGLAccounts();
+    return getBudgetGLAccounts();
+  }
+
+  function budgetGLAccountLevel(account, accounts) {
+    const byId = new Map(accounts.map((item) => [item.accountId, item]));
+    let parentId = account.parentAccountId;
+    let level = 0;
+    const seen = new Set([account.accountId]);
+    while (parentId != null) {
+      if (seen.has(parentId)) throw new Error("A parent cycle exists in the Budget GL accounts.");
+      seen.add(parentId);
+      const parent = byId.get(parentId);
+      if (!parent) throw new Error("A Budget GL parent account could not be found.");
+      parentId = parent.parentAccountId;
+      level++;
+    }
+    return level;
+  }
+
+  function previewBudgetGLAccount(existingAccountId = "") {
+    const existingId = existingAccountId === "" ? null : Number(existingAccountId);
+    const existing = existingId == null
+      ? null
+      : budgetGLAccounts.find((account) => account.accountId === existingId);
+    const maxId = [...budgetGLAccounts.map((account) => account.accountId), ...deletedBudgetGLAccountIds]
+      .reduce((max, accountId) => Math.max(max, accountId), 0);
+    const accountId = existing ? existing.accountId : maxId + 1;
+    if (!Number.isSafeInteger(accountId)) throw new Error("No more safe numeric account IDs are available.");
+    return { accountId };
+  }
+
+  async function saveBudgetGLAccount(input) {
+    let previousSyncError = null;
+    if (googleSheetId && sheetsReady) {
+      try {
+        await syncBudgetGLAccounts();
+      } catch (error) {
+        previousSyncError = error;
+        budgetGLAccounts = await store.getBudgetGLAccounts();
+      }
+    } else {
+      budgetGLAccounts = await store.getBudgetGLAccounts();
+    }
+
+    const accountName = String(input.accountName || "").trim();
+    if (!accountName) throw new Error("Enter an account name.");
+    if (accountName.length > 120) throw new Error("Account names must be 120 characters or fewer.");
+    const category = String(input.category || "").trim();
+    if (!GL_CATEGORIES.includes(category)) throw new Error("Choose a valid GL category.");
+    const accountNumber = Number(input.accountNumber);
+    if (!Number.isSafeInteger(accountNumber) || accountNumber < 1) {
+      throw new Error("Enter a positive whole-number account number.");
+    }
+
+    const editing = input.accountId !== "" && input.accountId != null;
+    const accountId = editing ? Number(input.accountId) : Math.max(
+      0,
+      ...budgetGLAccounts.map((account) => Number(account.accountId) || 0),
+      ...deletedBudgetGLAccountIds
+    ) + 1;
+    if (!Number.isSafeInteger(accountId) || accountId < 1) {
+      throw new Error("No more safe numeric account IDs are available.");
+    }
+    const existing = editing
+      ? budgetGLAccounts.find((account) => account.accountId === accountId)
+      : null;
+    if (editing && !existing) throw new Error("The selected Budget GL account could not be found.");
+
+    const rawParentId = String(input.parentAccountId ?? "").trim();
+    const parentAccountId = rawParentId ? Number(rawParentId) : null;
+    if (parentAccountId != null && (!Number.isSafeInteger(parentAccountId) || parentAccountId < 1)) {
+      throw new Error("Choose a valid parent account.");
+    }
+    if (parentAccountId != null && !budgetGLAccounts.some((account) => account.accountId === parentAccountId)) {
+      throw new Error("The selected parent account could not be found.");
+    }
+
+    let ancestorId = parentAccountId;
+    const ancestors = new Set();
+    while (ancestorId != null) {
+      if (ancestorId === accountId) throw new Error("An account cannot be its own parent or descendant.");
+      if (ancestors.has(ancestorId)) throw new Error("A parent cycle exists in the Budget GL accounts.");
+      ancestors.add(ancestorId);
+      const ancestor = budgetGLAccounts.find((account) => account.accountId === ancestorId);
+      if (!ancestor) throw new Error("The selected parent account could not be found.");
+      ancestorId = ancestor.parentAccountId;
+    }
+
+    const account = {
+      accountId,
+      accountNumber,
+      accountName,
+      parentAccountId,
+      category,
+      amount: existing ? existing.amount : "",
+      synced: false,
+    };
+    const nextAccounts = existing
+      ? budgetGLAccounts.map((item) => item.accountId === accountId ? account : item)
+      : [...budgetGLAccounts, account];
+    const savedAccount = nextAccounts.find((item) => item.accountId === accountId);
+    validateBudgetGLAccounts(nextAccounts);
+    budgetGLAccounts = nextAccounts;
+    await store.setBudgetGLAccounts(budgetGLAccounts);
+    notifyBudgetGLAccounts();
+
+    if (!googleSheetId || !sheetsReady) return { account: savedAccount, synced: false };
+    try {
+      await syncBudgetGLAccounts();
+      return { account: savedAccount, synced: true };
+    } catch (error) {
+      return { account: savedAccount, synced: false, error: previousSyncError || error };
+    }
+  }
+
+  async function deleteBudgetGLAccount(accountId) {
+    if (googleSheetId) {
+      if (!sheetsReady) {
+        throw new Error("Reconnect to Google Sheets before deleting an account so its child accounts can be checked.");
+      }
+      try {
+        await syncBudgetGLAccounts();
+      } catch (error) {
+        throw new Error(`Could not verify the account hierarchy. Nothing was deleted: ${error.message}`);
+      }
+    } else {
+      budgetGLAccounts = await store.getBudgetGLAccounts();
+    }
+
+    const normalizedId = Number(accountId);
+    const account = budgetGLAccounts.find((item) => item.accountId === normalizedId);
+    if (!account) throw new Error("The selected Budget GL account could not be found.");
+    if (budgetGLAccounts.some((item) => item.parentAccountId === normalizedId)) {
+      throw new Error("Delete this account's child accounts before deleting it.");
+    }
+
+    deletedBudgetGLAccountIds.add(normalizedId);
+    budgetGLAccounts = budgetGLAccounts.filter((item) => item.accountId !== normalizedId);
+    await store.setDeletedBudgetGLAccountIds([...deletedBudgetGLAccountIds]);
+    await store.setBudgetGLAccounts(budgetGLAccounts);
+    notifyBudgetGLAccounts();
+
+    if (!googleSheetId || !sheetsReady) return { synced: false };
+    try {
+      await syncBudgetGLAccounts();
+      return { synced: true };
+    } catch (error) {
+      return { synced: false, error };
+    }
+  }
+
   function expenseEntryValues(entry) {
     const amount = (value) => value === "" || value == null ? "" : Number(value);
     return [
@@ -1210,6 +1679,8 @@ window.TaskTracker = (() => {
     tasks = await store.get();
     taskNotes = await store.getTaskNotes();
     expenseEntries = await store.getExpenseEntries();
+    budgetGLAccounts = await store.getBudgetGLAccounts();
+    deletedBudgetGLAccountIds = new Set(await store.getDeletedBudgetGLAccountIds());
     googleSheetId = await store.getSheetId();
     deletedTaskIds = new Set(await store.getDeletedTaskIds());
     if (googleSheetId) {
@@ -1226,6 +1697,15 @@ window.TaskTracker = (() => {
           }
           if (changes.googleSheetDeletedTaskIds) {
             deletedTaskIds = new Set(changes.googleSheetDeletedTaskIds.newValue || []);
+          }
+          if (changes.budgetGLAccounts) {
+            budgetGLAccounts = Array.isArray(changes.budgetGLAccounts.newValue)
+              ? changes.budgetGLAccounts.newValue
+              : [];
+            notifyBudgetGLAccounts();
+          }
+          if (changes.deletedBudgetGLAccountIds) {
+            deletedBudgetGLAccountIds = new Set(changes.deletedBudgetGLAccountIds.newValue || []);
           }
         }
       });
@@ -1269,7 +1749,7 @@ window.TaskTracker = (() => {
   }
 
   return {
-    STATUSES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
+    STATUSES, GL_CATEGORIES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
     nextTaskId, assignNumericTaskIds, updatePagination,
     pretty, dayCount, esc, isOverdue, badge, toast, download,
     init, subscribe, getTasks: () => tasks.slice(), saveTasks,
@@ -1279,6 +1759,9 @@ window.TaskTracker = (() => {
       !note.deleted && String(note.taskId) === String(taskId)),
     addTaskNote, updateTaskNote, deleteTaskNote,
     loadExpenseEntries, getExpenseEntries, saveExpenseEntry, importExpenseEntries, deleteExpenseEntry,
+    loadBudgetGLAccounts, getBudgetGLAccounts, previewBudgetGLAccount, saveBudgetGLAccount,
+    deleteBudgetGLAccount,
+    setLockEnabled, isLockEnabled: () => lockEnabled,
     changeLockPassword, updatePasswordHint,
     getPasswordHint: () => lockConfig && lockConfig.hint || "",
     isGoogleSheetsReady: () => Boolean(googleSheetId && sheetsReady),

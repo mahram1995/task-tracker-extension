@@ -30,6 +30,36 @@ const routes = {
     page: "settings/settings.html",
     module: "settings/settings.js",
     title: "Settings"
+  },
+  "budget-dashboard": {
+    page: "budget/budget-dashboard/budget-dashboard.html",
+    css: "budget/budget-dashboard/budget-dashboard.css",
+    module: "budget/budget-dashboard/budget-dashboard.js",
+    title: "Budget Dashboard"
+  },
+  "budget-gl": {
+    page: "budget/budget-gl-account/budget-gl-account.html",
+    css: "budget/budget-gl-account/budget-gl-account.css",
+    module: "budget/budget-gl-account/budget-gl-account.js",
+    title: "Budget GL"
+  },
+  "budget-item": {
+    page: "budget/budget-item/budget-item.html",
+    css: "budget/budget-item/budget-item.css",
+    module: "budget/budget-item/budget-item.js",
+    title: "Budget Item"
+  },
+  "budget-declaration": {
+    page: "budget/budget-declaration/budget-declaration.html",
+    css: "budget/budget-declaration/budget-declaration.css",
+    module: "budget/budget-declaration/budget-declaration.js",
+    title: "Budget Declaration"
+  },
+  "budget-transaction": {
+    page: "budget/budget-transaction/budget-transaction.html",
+    css: "budget/budget-transaction/budget-transaction.css",
+    module: "budget/budget-transaction/budget-transaction.js",
+    title: "Budget Transaction"
   }
 };
 const pageRoutes = new Map(
@@ -40,7 +70,9 @@ const pageRoutes = new Map(
 );
 const viewsRoot = document.getElementById("app-views");
 const views = new Map();
+const routeStyles = new Map();
 const navigationLinks = document.querySelectorAll("[data-app-route]");
+const budgetMenu = document.getElementById("budget-menu");
 
 function resolveRoute(url) {
   if (url.origin !== appUrl.origin) return null;
@@ -68,6 +100,13 @@ function appRouteUrl(route, params) {
 
 async function loadView(route, definition) {
   const pageUrl = new URL(definition.page, appRoot);
+  if (definition.css && !routeStyles.has(route)) {
+    const stylesheet = document.createElement("link");
+    stylesheet.rel = "stylesheet";
+    stylesheet.href = new URL(definition.css, appRoot).href;
+    document.head.appendChild(stylesheet);
+    routeStyles.set(route, stylesheet);
+  }
   const response = await fetch(pageUrl);
   if (!response.ok) {
     throw new Error(`Could not load ${definition.page} (${response.status}).`);
@@ -115,6 +154,10 @@ function activateRoute(route, params, notify = true) {
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
+  if (budgetMenu) {
+    budgetMenu.classList.toggle("active", route.startsWith("budget-"));
+    budgetMenu.open = false;
+  }
 
   if (notify && route === "task-details") {
     window.dispatchEvent(new CustomEvent("tracker:task-detail", {
@@ -163,7 +206,7 @@ async function startApp() {
 
   navigate(initialRoute, true);
   for (const definition of Object.values(routes)) {
-    await import(new URL(definition.module, appRoot).href);
+    if (definition.module) await import(new URL(definition.module, appRoot).href);
   }
   if (initialRoute.route === "task-details") {
     window.dispatchEvent(new CustomEvent("tracker:task-detail", {

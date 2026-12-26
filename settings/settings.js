@@ -2,6 +2,42 @@
 
 (async function initSettingsPage() {
   await TaskTracker.init();
+  const lockToggleForm = document.getElementById("lock-toggle-form");
+  const lockToggleStatus = document.getElementById("lock-toggle-status");
+  const lockToggleButton = document.getElementById("lock-toggle-button");
+  const lockStateDescription = document.getElementById("lock-state-description");
+  const renderLockState = () => {
+    const enabled = TaskTracker.isLockEnabled();
+    lockStateDescription.textContent = enabled
+      ? "Password lock is on. It locks after 5 minutes of inactivity."
+      : "Password lock is off. The tracker will not ask for a password.";
+    lockToggleButton.textContent = enabled ? "Turn off password lock" : "Turn on password lock";
+    lockToggleButton.className = enabled ? "ghost" : "primary";
+  };
+  renderLockState();
+  document.addEventListener("tracker:lock-state-change", renderLockState);
+  lockToggleForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = document.getElementById("lock-toggle-password").value;
+    const enableLock = !TaskTracker.isLockEnabled();
+    lockToggleButton.disabled = true;
+    lockToggleStatus.hidden = true;
+    try {
+      await TaskTracker.setLockEnabled(password, enableLock);
+      lockToggleStatus.textContent = enableLock
+        ? "Password lock enabled. Your existing password is unchanged."
+        : "Password lock disabled. Your password is saved and unchanged.";
+      lockToggleStatus.className = "password-success";
+      lockToggleForm.reset();
+    } catch (error) {
+      lockToggleStatus.textContent = error.message;
+      lockToggleStatus.className = "error";
+    } finally {
+      lockToggleStatus.hidden = false;
+      lockToggleButton.disabled = false;
+    }
+  });
+
   const form = document.getElementById("change-password-form");
   const status = document.getElementById("password-status");
   const hintForm = document.getElementById("update-password-hint-form");

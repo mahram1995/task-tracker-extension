@@ -8,6 +8,13 @@
 #sheet-id { min-width: 220px; flex: 1; }
 .settings-help p { margin: 0; color: var(--muted); }
 .settings-sync-panel { align-items: stretch; }
+.settings-lock-panel > p { margin: 0 0 12px; color: var(--muted); }
+.settings-lock-toggle-form { display: grid; grid-template-columns: minmax(220px, 1fr) auto; gap: 12px; align-items: end; }
+.settings-lock-toggle-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.settings-lock-toggle-form input { width: 100%; height: 36px; padding: 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.settings-lock-toggle-form button { justify-self: start; }
+#lock-toggle-status { grid-column: 1 / -1; }
+.settings-lock-help { margin: 12px 0 0 !important; font-size: 12px; }
 .settings-password-panel > p { margin: 0 0 12px; color: var(--muted); }
 .settings-password-panel form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
 .settings-password-panel form.password-hint-form { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -22,6 +29,7 @@
 }
 
 @media (max-width: 700px) {
+  .settings-lock-toggle-form { grid-template-columns: 1fr; }
   .settings-password-panel form { grid-template-columns: 1fr; }
   .settings-password-panel form.password-hint-form { grid-template-columns: 1fr; }
 }
