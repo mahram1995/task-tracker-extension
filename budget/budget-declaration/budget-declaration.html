@@ -22,7 +22,7 @@
     <select id="budget-declaration-category-filter" aria-label="Filter by category">
       <option value="">All categories</option>
     </select>
-    <input id="budget-declaration-name-filter" type="search" placeholder="Search item name" aria-label="Search item name">
+    <input id="budget-declaration-name-filter" type="search" placeholder="Search item code, name, or GL number" aria-label="Search item code, name, or GL number">
   </div>
   <section class="budget-declaration-summary" aria-label="Selected month budget summary">
     <div class="budget-declaration-summary-table-wrap">
@@ -90,21 +90,12 @@
     <label for="budget-declaration-month">Budget month
       <select id="budget-declaration-month" required></select>
     </label>
-    <label for="budget-declaration-item">Budget item
-      <select id="budget-declaration-item" required></select>
-    </label>
-    <label for="budget-declaration-item-code">Item code
-      <input id="budget-declaration-item-code" type="text" readonly>
-    </label>
-    <label for="budget-declaration-item-name">Item name
-      <input id="budget-declaration-item-name" type="text" readonly>
-    </label>
-    <label for="budget-declaration-gl-number">GL number
-      <input id="budget-declaration-gl-number" type="text" readonly>
-    </label>
-    <label for="budget-declaration-category">Category
-      <input id="budget-declaration-category" type="text" readonly>
-    </label>
+    <div class="budget-declaration-item-picker">
+     
+      <label for="budget-declaration-item">Select item
+        <select id="budget-declaration-item" required></select>
+      </label>
+    </div>
     <label for="budget-declaration-expected-cost">Expected cost
       <input id="budget-declaration-expected-cost" type="number" step="any" required>
     </label>

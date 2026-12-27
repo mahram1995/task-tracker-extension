@@ -3,7 +3,6 @@
 const PAGE_SIZE = 15;
 const {
   $, esc, BUDGET_ITEM_CATEGORIES, loadBudgetGLAccounts, loadBudgetItems, getBudgetItems,
-  getBudgetItemGLNumber,
   loadBudgetDeclarations, getBudgetDeclarations, previewBudgetDeclarationId,
   saveBudgetDeclaration, isGoogleSheetsReady,
 } = TaskTracker;
@@ -33,6 +32,7 @@ let page = 1;
 let editingBudgetId = null;
 let dataReady = false;
 let loadingPromise = null;
+let fallbackItemDeclaration = null;
 
 function monthValue(year, month) {
   return `${String(month).padStart(2, "0")}-${year}`;
@@ -114,25 +114,6 @@ function selectedItem() {
   return budgetItems.find((item) => item.itemCode === Number(itemSelect.value)) || null;
 }
 
-function updateItemDetails(fallbackDeclaration = null) {
-  const item = selectedItem();
-  $("budget-declaration-item-code").value = item
-    ? String(item.itemCode)
-    : fallbackDeclaration ? String(fallbackDeclaration.itemCode) : "";
-  $("budget-declaration-item-name").value = item
-    ? item.itemName
-    : fallbackDeclaration ? fallbackDeclaration.itemName : "";
-  const glNumber = item ? getBudgetItemGLNumber(item) : null;
-  $("budget-declaration-gl-number").value = glNumber != null
-    ? String(glNumber)
-    : fallbackDeclaration && fallbackDeclaration.glNumber != null
-      ? String(fallbackDeclaration.glNumber)
-      : "";
-  $("budget-declaration-category").value = item
-    ? item.itemCategory
-    : fallbackDeclaration ? fallbackDeclaration.category : "";
-}
-
 function updateActions() {
   const hasItem = Boolean(selectedItem());
   itemSelect.disabled = !budgetItems.length;
@@ -141,19 +122,20 @@ function updateActions() {
 }
 
 function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
+  fallbackItemDeclaration = fallbackDeclaration;
+  const selectedNumber = selectedCode === "" ? null : Number(selectedCode);
+  const selectedItemRecord = budgetItems.find((item) => item.itemCode === selectedNumber);
   const options = budgetItems.map((item) =>
     `<option value="${item.itemCode}">${esc(item.itemCode)} — ${esc(item.itemName)}</option>`
   );
-  const selectedNumber = selectedCode === "" ? null : Number(selectedCode);
-  if (selectedNumber != null && !budgetItems.some((item) => item.itemCode === selectedNumber)) {
+  if (selectedNumber != null && !selectedItemRecord) {
     const label = fallbackDeclaration
       ? `${fallbackDeclaration.itemCode} — ${fallbackDeclaration.itemName} (unavailable)`
       : `${selectedNumber} — Item unavailable`;
     options.unshift(`<option value="${selectedNumber}">${esc(label)}</option>`);
   }
-  itemSelect.innerHTML = `<option value="">Select a budget item</option>${options.join("")}`;
+  itemSelect.innerHTML = `<option value="">Select an item</option>${options.join("")}`;
   itemSelect.value = selectedNumber == null ? "" : String(selectedNumber);
-  updateItemDetails(fallbackDeclaration);
   updateActions();
 }
 
@@ -166,9 +148,15 @@ function selectedPeriodDeclarations() {
 function filteredDeclarations() {
   const category = categoryFilter.value;
   const query = nameFilter.value.trim().toLocaleLowerCase();
-  return selectedPeriodDeclarations().filter((declaration) =>
-    (!category || declaration.category === category) &&
-    (!query || declaration.itemName.toLocaleLowerCase().includes(query)));
+  return selectedPeriodDeclarations().filter((declaration) => {
+    const searchableText = [
+      declaration.itemCode,
+      declaration.itemName,
+      declaration.glNumber,
+    ].join(" ").toLocaleLowerCase();
+    return (!category || declaration.category === category) &&
+      (!query || searchableText.includes(query));
+  });
 }
 
 function renderDeclarationSummary() {
@@ -342,8 +330,9 @@ nameFilter.addEventListener("input", applyFilters);
 yearFilter.addEventListener("change", applyFilters);
 monthFilter.addEventListener("change", applyFilters);
 monthSelect.addEventListener("change", updateActions);
+
 itemSelect.addEventListener("change", () => {
-  updateItemDetails();
+  fallbackItemDeclaration = null;
   updateActions();
 });
 expectedCostInput.addEventListener("input", updateActions);
@@ -378,6 +367,10 @@ $("budget-declaration-back").addEventListener("click", () => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!form.reportValidity()) return;
+  if (!selectedItem()) {
+    setStatus("Select an item from the suggestions.", "error");
+    return;
+  }
   saveButton.disabled = true;
   try {
     const result = await saveBudgetDeclaration({
