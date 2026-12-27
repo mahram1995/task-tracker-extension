@@ -1,1 +1,433 @@
-export {};
+"use strict";
+
+const PAGE_SIZE = 15;
+const {
+  $, esc, BUDGET_ITEM_CATEGORIES, loadBudgetGLAccounts, loadBudgetItems, getBudgetItems,
+  getBudgetItemGLNumber,
+  loadBudgetDeclarations, getBudgetDeclarations, previewBudgetDeclarationId,
+  saveBudgetDeclaration, isGoogleSheetsReady,
+} = TaskTracker;
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+const monthSelect = $("budget-declaration-month");
+const itemSelect = $("budget-declaration-item");
+const expectedCostInput = $("budget-declaration-expected-cost");
+const form = $("budget-declaration-form");
+const dialog = $("budget-declaration-dialog");
+const saveButton = $("budget-declaration-save");
+const cancelButton = $("budget-declaration-cancel");
+const status = $("budget-declaration-status");
+const pageStatus = $("budget-declaration-page-status");
+const categoryFilter = $("budget-declaration-category-filter");
+const nameFilter = $("budget-declaration-name-filter");
+const yearFilter = $("budget-declaration-year-filter");
+const monthFilter = $("budget-declaration-month-filter");
+const tbody = $("budget-declarations-table").querySelector("tbody");
+const summaryRows = $("budget-declaration-summary-rows");
+const summaryBalance = $("budget-declaration-summary-balance-value");
+let budgetItems = [];
+let declarations = [];
+let page = 1;
+let editingBudgetId = null;
+let dataReady = false;
+let loadingPromise = null;
+
+function monthValue(year, month) {
+  return `${String(month).padStart(2, "0")}-${year}`;
+}
+
+function monthLabel(year, month) {
+  return monthValue(year, month);
+}
+
+function currentMonthValue() {
+  const now = new Date();
+  return monthValue(now.getFullYear(), now.getMonth() + 1);
+}
+
+function formatCost(value) {
+  if (value == null || value === "") return "";
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toLocaleString() : String(value);
+}
+
+function amountValue(value) {
+  if (value == null || value === "") return 0;
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  const text = String(value).trim();
+  const parenthesizedNegative = /^\(.*\)$/.test(text);
+  const numericText = text.replace(/,/g, "").replace(/[^0-9.-]/g, "");
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(numericText)) return 0;
+  const amount = Number(numericText);
+  if (!Number.isFinite(amount)) return 0;
+  return parenthesizedNegative ? -Math.abs(amount) : amount;
+}
+
+function categoryKey(value) {
+  return String(value || "").trim().toLocaleLowerCase().replace(/[^a-z]/g, "");
+}
+
+function populateMonthOptions() {
+  const now = new Date();
+  const options = [];
+  for (let year = 2023; year <= now.getFullYear(); year++) {
+    const lastMonth = year === now.getFullYear() ? now.getMonth() + 1 : 12;
+    for (let month = 1; month <= lastMonth; month++) {
+      options.push(`<option value="${monthValue(year, month)}">${esc(monthLabel(year, month))}</option>`);
+    }
+  }
+  monthSelect.innerHTML = options.join("");
+  monthSelect.value = currentMonthValue();
+}
+
+function populatePeriodFilters() {
+  const now = new Date();
+  const years = [];
+  for (let year = 2023; year <= now.getFullYear(); year++) {
+    years.push(`<option value="${year}">${year}</option>`);
+  }
+  yearFilter.innerHTML = years.join("");
+  monthFilter.innerHTML = MONTH_NAMES.map((month, index) =>
+    `<option value="${index + 1}">${month}</option>`
+  ).join("");
+  yearFilter.value = String(now.getFullYear());
+  monthFilter.value = String(now.getMonth() + 1);
+}
+
+function setStatus(message, kind = "info") {
+  status.textContent = message;
+  status.classList.toggle("error", kind === "error");
+  status.classList.toggle("password-success", kind === "success");
+  status.hidden = !message;
+}
+
+function setPageStatus(message, kind = "info") {
+  pageStatus.textContent = message;
+  pageStatus.classList.toggle("error", kind === "error");
+  pageStatus.classList.toggle("password-success", kind === "success");
+  pageStatus.hidden = !message;
+}
+
+function selectedItem() {
+  return budgetItems.find((item) => item.itemCode === Number(itemSelect.value)) || null;
+}
+
+function updateItemDetails(fallbackDeclaration = null) {
+  const item = selectedItem();
+  $("budget-declaration-item-code").value = item
+    ? String(item.itemCode)
+    : fallbackDeclaration ? String(fallbackDeclaration.itemCode) : "";
+  $("budget-declaration-item-name").value = item
+    ? item.itemName
+    : fallbackDeclaration ? fallbackDeclaration.itemName : "";
+  const glNumber = item ? getBudgetItemGLNumber(item) : null;
+  $("budget-declaration-gl-number").value = glNumber != null
+    ? String(glNumber)
+    : fallbackDeclaration && fallbackDeclaration.glNumber != null
+      ? String(fallbackDeclaration.glNumber)
+      : "";
+  $("budget-declaration-category").value = item
+    ? item.itemCategory
+    : fallbackDeclaration ? fallbackDeclaration.category : "";
+}
+
+function updateActions() {
+  const hasItem = Boolean(selectedItem());
+  itemSelect.disabled = !budgetItems.length;
+  saveButton.disabled = !dataReady || !hasItem ||
+    !monthSelect.value || expectedCostInput.value.trim() === "";
+}
+
+function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
+  const options = budgetItems.map((item) =>
+    `<option value="${item.itemCode}">${esc(item.itemCode)} — ${esc(item.itemName)}</option>`
+  );
+  const selectedNumber = selectedCode === "" ? null : Number(selectedCode);
+  if (selectedNumber != null && !budgetItems.some((item) => item.itemCode === selectedNumber)) {
+    const label = fallbackDeclaration
+      ? `${fallbackDeclaration.itemCode} — ${fallbackDeclaration.itemName} (unavailable)`
+      : `${selectedNumber} — Item unavailable`;
+    options.unshift(`<option value="${selectedNumber}">${esc(label)}</option>`);
+  }
+  itemSelect.innerHTML = `<option value="">Select a budget item</option>${options.join("")}`;
+  itemSelect.value = selectedNumber == null ? "" : String(selectedNumber);
+  updateItemDetails(fallbackDeclaration);
+  updateActions();
+}
+
+function selectedPeriodDeclarations() {
+  return declarations.filter((declaration) =>
+    declaration.year === Number(yearFilter.value) &&
+    declaration.month === Number(monthFilter.value));
+}
+
+function filteredDeclarations() {
+  const category = categoryFilter.value;
+  const query = nameFilter.value.trim().toLocaleLowerCase();
+  return selectedPeriodDeclarations().filter((declaration) =>
+    (!category || declaration.category === category) &&
+    (!query || declaration.itemName.toLocaleLowerCase().includes(query)));
+}
+
+function renderDeclarationSummary() {
+  const totals = {
+    expense: { planned: 0, actual: 0 },
+    asset: { planned: 0, actual: 0 },
+    liability: { planned: 0, actual: 0 },
+    income: { planned: 0, actual: 0 },
+    ownersequity: { planned: 0, actual: 0 },
+  };
+  selectedPeriodDeclarations().forEach((declaration) => {
+    const category = categoryKey(declaration.category);
+    if (!totals[category]) return;
+    totals[category].planned += amountValue(declaration.expectedCost);
+    totals[category].actual += amountValue(declaration.actualCost);
+  });
+  const plannedDebit = totals.expense.planned + totals.asset.planned;
+  const plannedCredit = totals.liability.planned + totals.income.planned + totals.ownersequity.planned;
+  const actualDebit = totals.expense.actual + totals.asset.actual;
+  const actualCredit = totals.liability.actual + totals.income.actual + totals.ownersequity.actual;
+  const cell = (value, total = false) =>
+    `<td${total ? ' class="summary-total"' : ""}>${esc(value.toLocaleString("en-US", { maximumFractionDigits: 2 }))}</td>`;
+  summaryRows.innerHTML = `<tr>
+    <th scope="row">Planned Budget</th>
+    ${cell(totals.expense.planned)}
+    ${cell(totals.asset.planned)}
+    ${cell(plannedDebit, true)}
+    ${cell(totals.liability.planned)}
+    ${cell(totals.income.planned)}
+    ${cell(totals.ownersequity.planned)}
+    ${cell(plannedCredit, true)}
+  </tr>`;
+  summaryBalance.textContent = (plannedCredit - plannedDebit).toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+  });
+}
+
+function renderDeclarations() {
+  renderDeclarationSummary();
+  const matches = filteredDeclarations();
+  const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  page = Math.min(page, pageCount);
+  const pageDeclarations = matches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  tbody.innerHTML = pageDeclarations.map((declaration) => {
+    return `<tr>
+      <td>${esc(declaration.budgetId)}</td>
+      <td>${esc(declaration.budgetMonth)}</td>
+      <td>${esc(declaration.itemCode)}</td>
+      <td>${esc(declaration.itemName)}</td>
+      <td>${declaration.glNumber == null ? "" : esc(Number(declaration.glNumber).toLocaleString("en-US"))}</td>
+      <td>${esc(declaration.category)}</td>
+      <td>${esc(formatCost(declaration.expectedCost))}</td>
+      <td>${esc(formatCost(declaration.actualCost))}</td>
+      <td>${esc(declaration.year)}</td>
+      <td>${esc(String(declaration.month).padStart(2, "0"))}</td>
+      <td><button type="button" class="ghost" data-edit-budget-id="${esc(declaration.budgetId)}"${!dataReady ? " disabled" : ""}>Edit</button></td>
+    </tr>`;
+  }).join("");
+  const emptyMessage = $("budget-declarations-empty");
+  emptyMessage.hidden = matches.length > 0;
+  emptyMessage.textContent = declarations.length
+    ? "No declarations match the selected month, year, and filters."
+    : "No budget declarations yet.";
+  TaskTracker.updatePagination("budget-declarations-pagination", page, matches.length, PAGE_SIZE);
+}
+
+function applyFilters() {
+  page = 1;
+  renderDeclarations();
+}
+
+function resetNewDeclaration() {
+  editingBudgetId = null;
+  form.reset();
+  $("budget-declaration-form-title").textContent = "New budget declaration";
+  $("budget-declaration-form-help").textContent = "Budget IDs are assigned automatically.";
+  saveButton.textContent = "Save declaration";
+  try {
+    $("budget-declaration-id").value = String(previewBudgetDeclarationId());
+    setStatus("");
+  } catch (error) {
+    $("budget-declaration-id").value = "";
+    setStatus(error.message, "error");
+  }
+  monthSelect.value = monthValue(Number(yearFilter.value), Number(monthFilter.value));
+  setItemOptions();
+  renderDeclarations();
+  updateActions();
+}
+
+function openNewDeclaration() {
+  setPageStatus("");
+  resetNewDeclaration();
+  dialog.showModal();
+}
+
+function openEditDeclaration(budgetId) {
+  const declaration = declarations.find((item) => item.budgetId === Number(budgetId));
+  if (!declaration) return;
+  editingBudgetId = declaration.budgetId;
+  form.reset();
+  $("budget-declaration-form-title").textContent = "Edit budget declaration";
+  $("budget-declaration-form-help").textContent = "Update the budget month, item, or expected cost.";
+  saveButton.textContent = "Update declaration";
+  $("budget-declaration-id").value = String(declaration.budgetId);
+  monthSelect.value = monthValue(declaration.year, declaration.month);
+  expectedCostInput.value = String(declaration.expectedCost ?? "");
+  setItemOptions(declaration.itemCode, declaration);
+  setStatus("");
+  setPageStatus("");
+  updateActions();
+  dialog.showModal();
+}
+
+async function loadBudgetDeclarationData() {
+  if (loadingPromise) return loadingPromise;
+  loadingPromise = (async () => {
+    dataReady = false;
+    updateActions();
+    let itemError = null;
+    let declarationError = null;
+    let glError = null;
+    try {
+      budgetItems = await loadBudgetItems();
+    } catch (error) {
+      itemError = error;
+      budgetItems = getBudgetItems();
+    }
+    try {
+      await loadBudgetGLAccounts();
+    } catch (error) {
+      glError = error;
+    }
+    try {
+      declarations = await loadBudgetDeclarations();
+    } catch (error) {
+      declarationError = error;
+      declarations = getBudgetDeclarations();
+    }
+    dataReady = !itemError && !declarationError;
+    setItemOptions();
+    resetNewDeclaration();
+    if (itemError) {
+      setPageStatus(`Could not load budget_items: ${itemError.message}`, "error");
+    } else if (declarationError) {
+      setPageStatus(`Could not load budget: ${declarationError.message}`, "error");
+    } else if (glError) {
+      setPageStatus(`Could not load budget_gl: ${glError.message}`, "error");
+    } else if (isGoogleSheetsReady()) {
+      setPageStatus(`${declarations.length} budget declaration(s) loaded from Google Sheets.`);
+    } else {
+      setPageStatus("");
+    }
+  })();
+  try {
+    await loadingPromise;
+  } finally {
+    loadingPromise = null;
+  }
+}
+
+populateMonthOptions();
+populatePeriodFilters();
+categoryFilter.insertAdjacentHTML("beforeend", BUDGET_ITEM_CATEGORIES.map((category) =>
+  `<option value="${esc(category)}">${esc(category)}</option>`
+).join(""));
+setItemOptions();
+
+categoryFilter.addEventListener("change", applyFilters);
+nameFilter.addEventListener("input", applyFilters);
+yearFilter.addEventListener("change", applyFilters);
+monthFilter.addEventListener("change", applyFilters);
+monthSelect.addEventListener("change", updateActions);
+itemSelect.addEventListener("change", () => {
+  updateItemDetails();
+  updateActions();
+});
+expectedCostInput.addEventListener("input", updateActions);
+
+$("budget-declarations-table").addEventListener("click", (event) => {
+  const edit = event.target.closest("button[data-edit-budget-id]");
+  if (edit) openEditDeclaration(edit.dataset.editBudgetId);
+});
+
+$("budget-declaration-new").addEventListener("click", openNewDeclaration);
+$("budget-declarations-pagination").addEventListener("click", (event) => {
+  const action = event.target.closest("[data-page]")?.dataset.page;
+  if (!action) return;
+  page += action === "next" ? 1 : -1;
+  renderDeclarations();
+});
+
+function closeDeclarationDialog() {
+  dialog.close();
+  resetNewDeclaration();
+}
+
+cancelButton.addEventListener("click", closeDeclarationDialog);
+dialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeDeclarationDialog();
+});
+$("budget-declaration-back").addEventListener("click", () => {
+  TaskTracker.navigate("app.html?route=budget-dashboard");
+});
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!form.reportValidity()) return;
+  saveButton.disabled = true;
+  try {
+    const result = await saveBudgetDeclaration({
+      budgetId: editingBudgetId == null ? "" : String(editingBudgetId),
+      selectedMonth: monthSelect.value,
+      itemCode: itemSelect.value,
+      expectedCost: expectedCostInput.value,
+    });
+    declarations = getBudgetDeclarations();
+    categoryFilter.value = "";
+    nameFilter.value = "";
+    yearFilter.value = String(result.declaration.year);
+    monthFilter.value = String(result.declaration.month);
+    const savedIndex = filteredDeclarations()
+      .findIndex((item) => item.budgetId === result.declaration.budgetId);
+    if (savedIndex >= 0) page = Math.floor(savedIndex / PAGE_SIZE) + 1;
+    dialog.close();
+    resetNewDeclaration();
+    if (result.error) {
+      setPageStatus(`Saved on this device, but Google Sheets sync failed: ${result.error.message}`, "error");
+    } else if (result.synced) {
+      setPageStatus("Budget declaration saved to Google Sheets.", "success");
+    } else {
+      setPageStatus("Budget declaration saved on this device; it will sync when Google Sheets is connected.");
+    }
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    updateActions();
+  }
+});
+
+document.addEventListener("tracker:budget-declarations-changed", (event) => {
+  declarations = event.detail.declarations;
+  renderDeclarations();
+});
+document.addEventListener("tracker:budget-items-changed", (event) => {
+  budgetItems = event.detail.items;
+  setItemOptions(itemSelect.value);
+  renderDeclarations();
+});
+document.addEventListener("tracker:route-change", (event) => {
+  if (event.detail === "budget-declaration") void loadBudgetDeclarationData();
+});
+
+(async function initBudgetDeclarationPage() {
+  try {
+    await TaskTracker.init();
+    await loadBudgetDeclarationData();
+  } catch (error) {
+    setStatus(error.message, "error");
+  }
+})();

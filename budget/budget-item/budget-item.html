@@ -1,6 +1,68 @@
-<main class="budget-placeholder budget-item-page">
-  <div class="report-head">
-    <h2>Budget Item</h2>
-    <p>This budget section is ready for its workflow to be defined.</p>
+<main class="budget-item-page">
+  <div class="budget-item-heading">
+    <div class="report-head">
+      <h2>Budget Item</h2>
+      <p>Manage budget items and their general ledger accounts.</p>
+    </div>
+    <div class="budget-item-actions">
+      <button id="budget-item-new" class="primary" type="button">Add new item</button>
+      <button id="budget-item-edit" class="primary" type="button" disabled>Edit</button>
+      <button id="budget-item-back" class="primary" type="button">Back</button>
+    </div>
   </div>
+  <p id="budget-item-page-status" class="budget-item-page-status" role="status" aria-live="polite" hidden></p>
+  <section class="panel budget-item-list-panel" aria-labelledby="budget-item-list-title">
+    <h3 id="budget-item-list-title">Items</h3>
+    <div class="budget-item-filters" role="group" aria-label="Filter budget items">
+      <select id="budget-item-category-filter" aria-label="Filter by category">
+        <option value="">All categories</option>
+      </select>
+      <input id="budget-item-name-filter" type="search" placeholder="Search item name" aria-label="Search item name">
+    </div>
+    <div class="budget-item-table-wrap">
+      <table id="budget-items-table">
+        <thead>
+          <tr>
+            <th>Item code</th>
+            <th>Item name</th>
+            <th>Item category</th>
+            <th>GL number</th>
+            <th>GL code</th>
+            <th>GL name</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="budget-items-empty" class="budget-item-empty" hidden>No budget items yet.</p>
+    </div>
+    <nav id="budget-items-pagination" class="pagination" aria-label="Budget item list pagination" hidden>
+      <button type="button" class="ghost" data-page="prev">Previous</button>
+      <span class="pagination-info"></span>
+      <button type="button" class="ghost" data-page="next">Next</button>
+    </nav>
+  </section>
 </main>
+<dialog id="budget-item-dialog" aria-labelledby="budget-item-form-title">
+  <form id="budget-item-form" class="budget-item-form" novalidate>
+    <h2 id="budget-item-form-title">New budget item</h2>
+    <p id="budget-item-form-help">Item codes are assigned automatically. GL account is optional.</p>
+    <label for="budget-item-code">Item code
+      <input id="budget-item-code" type="text" readonly>
+    </label>
+    <label for="budget-item-name">Item name
+      <input id="budget-item-name" type="text" maxlength="120" required>
+    </label>
+    <label for="budget-item-category">Item category
+      <select id="budget-item-category" required></select>
+    </label>
+    <label for="budget-item-gl">GL account (optional)
+      <select id="budget-item-gl" disabled></select>
+    </label>
+    <p id="budget-item-status" class="budget-item-status" role="status" aria-live="polite" hidden></p>
+    <div class="actions">
+      <button id="budget-item-cancel" class="ghost" type="button">Cancel</button>
+      <button id="budget-item-save" class="primary" type="submit" disabled>Save item</button>
+    </div>
+  </form>
+</dialog>

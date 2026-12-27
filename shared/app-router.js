@@ -146,6 +146,7 @@ function activateRoute(route, params, notify = true) {
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
   document.body.classList.toggle("expenses-page", route === "expenses");
   document.title = `${routes[route].title} - Daily Task Tracker`;
+  document.dispatchEvent(new CustomEvent("tracker:route-change", { detail: route }));
 
   const activeNavigationRoute = route === "task-details" ? "tasks" : route;
   navigationLinks.forEach((link) => {

@@ -49,7 +49,7 @@ body {
 .top {
   display: flex; align-items: center; gap: 32px;
   flex-wrap: wrap;
-  min-height: 49px; padding: 6px 28px; background: var(--accent); border-bottom: 1px solid var(--line);
+  min-height: 40px; padding: 6px 20px; background: var(--accent); border-bottom: 1px solid var(--line);
   position: sticky; top: 0; z-index: 5;
 }
 h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
@@ -108,7 +108,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
 .top .tab-menu-items .tab.active { background: var(--accent-soft); color: var(--accent); }
 .tab:hover { background: var(--bg); }
 .tab.active { background: var(--accent-soft); color: var(--accent); }
-main { width: 90%; max-width: none; margin: 0 auto; padding: 24px 28px 60px; }
+main { width: 90%; max-width: none; margin: 0 auto; padding: 5px 28px 60px; }
 .view[hidden] { display: none; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
@@ -175,7 +175,7 @@ td.act button { height: 30px; padding: 0 10px; font-size: 13px; }
 .pagination button:disabled { opacity: .5; cursor: not-allowed; }
 
 /* reports */
-.report-head { margin: 8px 0 16px; }
+.report-head { margin: 0 0 16px; }
 .report-head h2 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
 .report-head p { margin: 2px 0 0; color: var(--muted); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -229,7 +229,7 @@ dialog input, dialog select { width: 100%; font-weight: 400; }
 
 @media (max-width: 800px) {
   .cols { grid-template-columns: 1fr; }
-  main { padding: 16px; }
+  main { padding: 5px 16px 16px; }
   .top { padding: 6px 16px; gap: 16px; }
 }
 @media print {

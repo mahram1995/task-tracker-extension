@@ -1,2 +1,42 @@
-.budget-item-page { max-width: 760px; }
-.budget-item-page p { color: var(--muted); }
+.budget-item-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; margin-bottom: 14px;
+}
+.budget-item-heading .report-head { margin: 0; }
+.budget-item-actions { display: flex; align-items: center; gap: 8px; }
+.budget-item-list-panel { min-width: 0; }
+.budget-item-list-panel h3 { margin: 0 0 12px; }
+.budget-item-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.budget-item-filters select { min-width: 170px; }
+.budget-item-filters input { min-width: 220px; }
+.budget-item-table-wrap { overflow-x: auto; }
+#budget-items-table { width: 100%; min-width: 720px; border-collapse: collapse; }
+#budget-items-table th, #budget-items-table td { padding: 4px 8px; text-align: left; }
+#budget-items-table th { color: var(--muted); font-size: 12px; }
+#budget-items-table tbody button { height: 28px; padding: 0 8px; font-size: 12px; }
+#budget-items-table tbody tr.selected { background: var(--accent-soft); }
+#budget-items-table td:last-child { text-align: right; }
+.budget-item-empty { margin: 18px 0; color: var(--muted); text-align: center; }
+#budget-item-dialog { max-height: 90vh; overflow-y: auto; }
+.budget-item-form { display: grid; gap: 12px; }
+.budget-item-form > p { margin: 0; color: var(--muted); }
+.budget-item-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.budget-item-form input, .budget-item-form select {
+  width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit;
+}
+.budget-item-form input[readonly], .budget-item-form :disabled {
+  background: var(--bg); color: var(--muted);
+}
+.budget-item-status { margin: 0; color: var(--muted); }
+.budget-item-status.error { color: var(--danger); }
+.budget-item-status.password-success { color: var(--accent); font-weight: 600; }
+.budget-item-page-status { margin: 0 0 12px; color: var(--muted); }
+.budget-item-page-status.error { color: var(--danger); }
+.budget-item-page-status.password-success { color: var(--accent); font-weight: 600; }
+@media (max-width: 560px) {
+  .budget-item-heading { align-items: flex-start; flex-direction: column; }
+  .budget-item-actions { flex-wrap: wrap; }
+  .budget-item-filters { display: grid; grid-template-columns: 1fr; }
+  .budget-item-filters select, .budget-item-filters input { min-width: 0; width: 100%; }
+}

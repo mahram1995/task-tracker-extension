@@ -1,6 +1,88 @@
-<main class="budget-placeholder budget-dashboard-page">
-  <div class="report-head">
-    <h2>Budget Dashboard</h2>
-    <p>Budget summaries will be available when the budget item and transaction workflows are added.</p>
+<main class="budget-dashboard-page">
+  <div class="budget-dashboard-heading">
+    <div class="report-head">
+      <h2>Budget Summary</h2>
+    </div>
+    <button id="budget-dashboard-sync" class="primary" type="button">Sync Sheet Data</button>
   </div>
+  <section class="budget-summary-layout" aria-label="Monthly budget summary">
+    <div class="budget-summary-table-wrap">
+      <table class="budget-summary-table">
+        <thead>
+          <tr>
+            <th class="description-heading" rowspan="2" scope="col">Description</th>
+            <th class="debit-heading" colspan="3" scope="colgroup">Debit</th>
+            <th class="credit-heading" colspan="4" scope="colgroup">Credit</th>
+          </tr>
+          <tr>
+            <th scope="col">Expense</th>
+            <th scope="col">Asset</th>
+            <th class="total-heading" scope="col">Total</th>
+            <th scope="col">Liability</th>
+            <th scope="col">Income</th>
+            <th scope="col">OE</th>
+            <th class="total-heading" scope="col">Total</th>
+          </tr>
+        </thead>
+        <tbody id="budget-summary-rows"></tbody>
+      </table>
+    </div>
+    <aside class="budget-balance-card" aria-label="Budget balance">
+      <h3>Balance</h3>
+      <strong id="budget-balance-value">0</strong>
+      <span>Planned balance: <span id="budget-planned-balance">0</span></span>
+    </aside>
+    <section class="budget-summary-filters" aria-label="Summary period">
+      <label for="budget-summary-year">Select Year
+        <select id="budget-summary-year"></select>
+      </label>
+      <label for="budget-summary-month">Select Month
+        <select id="budget-summary-month"></select>
+      </label>
+    </section>
+  </section>
+  <section class="budget-item-summary-grid" aria-label="Budget items for selected month">
+    <article class="budget-item-summary-panel debit-items-panel">
+      <h3>Asset &amp; Expense</h3>
+      <div class="budget-item-summary-table-wrap">
+        <table class="budget-item-summary-table">
+          <thead>
+            <tr>
+              <th scope="col">SL No</th>
+              <th scope="col">Item Code</th>
+              <th scope="col">Item Name</th>
+              <th scope="col">Category</th>
+              <th scope="col">Budget Amount</th>
+              <th scope="col">Actual Amount</th>
+              <th scope="col">Difference</th>
+              <th scope="col">% on Total Budget Amt</th>
+              <th scope="col">% on Actual Total Amt</th>
+            </tr>
+          </thead>
+          <tbody id="budget-debit-item-rows"></tbody>
+        </table>
+      </div>
+    </article>
+    <article class="budget-item-summary-panel credit-items-panel">
+      <h3>Income, Liability and Owner's Equity</h3>
+      <div class="budget-item-summary-table-wrap">
+        <table class="budget-item-summary-table">
+          <thead>
+            <tr>
+              <th scope="col">SL No</th>
+              <th scope="col">Item Code</th>
+              <th scope="col">Item Name</th>
+              <th scope="col">Category</th>
+              <th scope="col">Budget Amount</th>
+              <th scope="col">Actual Amount</th>
+              <th scope="col">Difference</th>
+              <th scope="col">% on Total Budget Amt</th>
+              <th scope="col">% on Actual Total Amt</th>
+            </tr>
+          </thead>
+          <tbody id="budget-credit-item-rows"></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
 </main>

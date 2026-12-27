@@ -1,4 +1,9 @@
-.budget-gl-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.budget-gl-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; margin-bottom: 14px;
+}
+.budget-gl-header .report-head { margin: 0; }
+.budget-gl-toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
 .budget-gl-layout {
   display: grid; grid-template-columns: minmax(260px, .8fr) minmax(360px, 1.2fr);
   gap: 16px; align-items: start;
@@ -46,6 +51,7 @@
   .budget-gl-layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
+  .budget-gl-header { align-items: flex-start; flex-direction: column; }
   .budget-gl-form { grid-template-columns: 1fr; }
   .budget-gl-form .full-row, .budget-gl-message { grid-column: auto; }
 }

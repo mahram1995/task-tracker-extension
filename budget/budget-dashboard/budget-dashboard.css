@@ -1,2 +1,146 @@
-.budget-dashboard-page { max-width: 760px; }
-.budget-dashboard-page p { color: var(--muted); }
+.budget-dashboard-page {
+  width: 98%;
+  padding-right: 8px;
+  padding-left: 8px;
+}
+.budget-dashboard-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.budget-dashboard-heading .report-head { margin: 0; }
+.budget-summary-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 165px 250px;
+  align-items: stretch;
+  gap: 12px;
+}
+.budget-summary-table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.budget-summary-table { width: 100%; min-width: 650px; border-collapse: collapse; }
+.budget-summary-table th, .budget-summary-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.budget-summary-table thead th { color: #fff; font-size: 12px; }
+.budget-summary-table .description-heading {
+  min-width: 145px;
+  background: #b4759a;
+  text-align: left;
+}
+.budget-summary-table .debit-heading { background: #397bc5; text-align: center; }
+.budget-summary-table .credit-heading { background: #9065b7; text-align: center; }
+.budget-summary-table thead tr:nth-child(2) th { background: #c17e9d; }
+.budget-summary-table thead tr:nth-child(2) th:nth-child(-n+3) { background: #518bd0; }
+.budget-summary-table thead tr:nth-child(2) th:nth-child(n+4) { background: #9d75c1; }
+.budget-summary-table thead .total-heading { font-weight: 700; }
+.budget-summary-table tbody th { text-align: left; font-weight: 600; }
+.budget-summary-table .summary-total { color: #b3261e; font-weight: 700; }
+.budget-summary-table .balance-row { background: var(--bg); }
+.budget-balance-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 14px 10px;
+  background: #711d49;
+  color: #fff;
+  text-align: center;
+}
+.budget-balance-card h3 { margin: 0; font-size: 18px; }
+.budget-balance-card strong { font-size: 27px; line-height: 1.2; }
+.budget-balance-card > span { color: rgba(255, 255, 255, .82); font-size: 12px; }
+.budget-summary-filters {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  padding: 14px;
+  background: #68a752;
+  color: #fff;
+}
+.budget-summary-filters label {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(95px, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.budget-summary-filters select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.budget-item-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.budget-item-summary-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.budget-item-summary-panel h3 {
+  margin: 0;
+  padding: 6px 8px;
+  color: #fff;
+  font-size: 13px;
+}
+.debit-items-panel h3 { background: #589c4c; }
+.credit-items-panel h3 { background: #589c4c; }
+.budget-item-summary-table-wrap { overflow-x: auto; }
+.budget-item-summary-table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.budget-item-summary-table th, .budget-item-summary-table td {
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.budget-item-summary-table thead th {
+  background: #70a957;
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: normal;
+}
+.budget-item-summary-table th:nth-child(3),
+.budget-item-summary-table td.item-name-cell { text-align: left; }
+.budget-item-summary-table .empty-item-row {
+  padding: 16px;
+  color: var(--muted);
+  text-align: center;
+}
+@media (max-width: 1050px) {
+  .budget-summary-layout { grid-template-columns: minmax(0, 1fr) 165px; }
+  .budget-summary-filters { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .budget-dashboard-heading { align-items: flex-start; flex-direction: column; }
+  .budget-summary-layout { grid-template-columns: minmax(0, 1fr); }
+  .budget-balance-card { min-height: 130px; }
+  .budget-summary-filters { grid-column: auto; grid-template-columns: 1fr; }
+  .budget-item-summary-grid { grid-template-columns: minmax(0, 1fr); }
+}

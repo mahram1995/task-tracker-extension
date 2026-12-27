@@ -1,6 +1,117 @@
-<main class="budget-placeholder budget-declaration-page">
-  <div class="report-head">
-    <h2>Budget Declaration</h2>
-    <p>This budget section is ready for its workflow to be defined.</p>
+<main class="budget-declaration-page">
+  <div class="budget-declaration-heading">
+    <div class="report-head">
+      <h2>Budget Declaration</h2>
+      <div class="budget-declaration-subheading">
+        <p>Plan expected amounts for budget items by month.</p>
+        <p id="budget-declaration-page-status" class="budget-declaration-page-status" role="status" aria-live="polite" hidden></p>
+      </div>
+    </div>
+    <div class="budget-declaration-actions">
+      <button id="budget-declaration-new" class="primary" type="button">Add New</button>
+      <button id="budget-declaration-back" class="primary" type="button">Back</button>
+    </div>
   </div>
+  <div class="budget-declaration-filters" role="group" aria-label="Filter budget declarations">
+    <label class="budget-declaration-period-filter" for="budget-declaration-year-filter">Year
+      <select id="budget-declaration-year-filter" aria-label="Filter by year"></select>
+    </label>
+    <label class="budget-declaration-period-filter" for="budget-declaration-month-filter">Month
+      <select id="budget-declaration-month-filter" aria-label="Filter by month"></select>
+    </label>
+    <select id="budget-declaration-category-filter" aria-label="Filter by category">
+      <option value="">All categories</option>
+    </select>
+    <input id="budget-declaration-name-filter" type="search" placeholder="Search item name" aria-label="Search item name">
+  </div>
+  <section class="budget-declaration-summary" aria-label="Selected month budget summary">
+    <div class="budget-declaration-summary-table-wrap">
+      <table class="budget-declaration-summary-table">
+        <thead>
+          <tr>
+            <th class="summary-description-heading" rowspan="2" scope="col">Description</th>
+            <th class="summary-debit-heading" colspan="3" scope="colgroup">Debit</th>
+            <th class="summary-credit-heading" colspan="4" scope="colgroup">Credit</th>
+          </tr>
+          <tr>
+            <th scope="col">Expense</th>
+            <th scope="col">Asset</th>
+            <th class="summary-total-heading" scope="col">Total</th>
+            <th scope="col">Liability</th>
+            <th scope="col">Income</th>
+            <th scope="col">OE</th>
+            <th class="summary-total-heading" scope="col">Total</th>
+          </tr>
+        </thead>
+        <tbody id="budget-declaration-summary-rows"></tbody>
+      </table>
+    </div>
+    <aside class="budget-declaration-summary-balance" aria-label="Budget balance">
+      <h3>Balance</h3>
+      <strong id="budget-declaration-summary-balance-value">0</strong>
+    </aside>
+  </section>
+  <section class="panel budget-declaration-list-panel" aria-label="Budget declaration list">
+    <div class="budget-declaration-table-wrap">
+      <table id="budget-declarations-table">
+        <thead>
+          <tr>
+            <th>Budget ID</th>
+            <th>Budget month</th>
+            <th>Item code</th>
+            <th>Item name</th>
+            <th>GL number</th>
+            <th>Category</th>
+            <th>Expected cost</th>
+            <th>Actual cost</th>
+            <th>Year</th>
+            <th>Month</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="budget-declarations-empty" class="budget-declaration-empty" hidden>No budget declarations yet.</p>
+    </div>
+    <nav id="budget-declarations-pagination" class="pagination" aria-label="Budget declaration list pagination" hidden>
+      <button type="button" class="ghost" data-page="prev">Previous</button>
+      <span class="pagination-info"></span>
+      <button type="button" class="ghost" data-page="next">Next</button>
+    </nav>
+  </section>
 </main>
+<dialog id="budget-declaration-dialog" aria-labelledby="budget-declaration-form-title">
+  <form id="budget-declaration-form" class="budget-declaration-form" novalidate>
+    <h2 id="budget-declaration-form-title">New budget declaration</h2>
+    <p id="budget-declaration-form-help">Budget IDs are assigned automatically.</p>
+    <label for="budget-declaration-id">Budget ID
+      <input id="budget-declaration-id" type="text" readonly>
+    </label>
+    <label for="budget-declaration-month">Budget month
+      <select id="budget-declaration-month" required></select>
+    </label>
+    <label for="budget-declaration-item">Budget item
+      <select id="budget-declaration-item" required></select>
+    </label>
+    <label for="budget-declaration-item-code">Item code
+      <input id="budget-declaration-item-code" type="text" readonly>
+    </label>
+    <label for="budget-declaration-item-name">Item name
+      <input id="budget-declaration-item-name" type="text" readonly>
+    </label>
+    <label for="budget-declaration-gl-number">GL number
+      <input id="budget-declaration-gl-number" type="text" readonly>
+    </label>
+    <label for="budget-declaration-category">Category
+      <input id="budget-declaration-category" type="text" readonly>
+    </label>
+    <label for="budget-declaration-expected-cost">Expected cost
+      <input id="budget-declaration-expected-cost" type="number" step="any" required>
+    </label>
+    <p id="budget-declaration-status" class="budget-declaration-status" role="status" aria-live="polite" hidden></p>
+    <div class="actions">
+      <button id="budget-declaration-cancel" class="ghost" type="button">Cancel</button>
+      <button id="budget-declaration-save" class="primary" type="submit" disabled>Save declaration</button>
+    </div>
+  </form>
+</dialog>

@@ -264,13 +264,8 @@ document.addEventListener("tracker:budget-gl-changed", (event) => {
   refreshAccountIdPreview();
 });
 
-(async function initBudgetGLPage() {
-  $("budget-gl-add-child").disabled = true;
-  categorySelect.innerHTML = `<option value="">Select a category</option>${GL_CATEGORIES.map((category) =>
-    `<option value="${esc(category)}">${esc(category)}</option>`
-  ).join("")}`;
+async function loadAndRenderBudgetGLAccounts() {
   try {
-    await TaskTracker.init();
     accounts = await loadBudgetGLAccounts();
     renderTree();
     refreshAccountIdPreview();
@@ -282,5 +277,22 @@ document.addEventListener("tracker:budget-gl-changed", (event) => {
     renderTree();
     refreshAccountIdPreview();
     setStatus(`Could not load Budget GL from Google Sheets: ${error.message}`, "error");
+  }
+}
+
+document.addEventListener("tracker:route-change", (event) => {
+  if (event.detail === "budget-gl") void loadAndRenderBudgetGLAccounts();
+});
+
+(async function initBudgetGLPage() {
+  $("budget-gl-add-child").disabled = true;
+  categorySelect.innerHTML = `<option value="">Select a category</option>${GL_CATEGORIES.map((category) =>
+    `<option value="${esc(category)}">${esc(category)}</option>`
+  ).join("")}`;
+  try {
+    await TaskTracker.init();
+    await loadAndRenderBudgetGLAccounts();
+  } catch (error) {
+    setStatus(`Could not initialize Budget GL: ${error.message}`, "error");
   }
 })();

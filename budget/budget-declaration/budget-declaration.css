@@ -1,2 +1,100 @@
-.budget-declaration-page { max-width: 760px; }
-.budget-declaration-page p { color: var(--muted); }
+.budget-declaration-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 165px;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.budget-declaration-summary-table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.budget-declaration-summary-table { width: 100%; min-width: 650px; border-collapse: collapse; }
+.budget-declaration-summary-table th, .budget-declaration-summary-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.budget-declaration-summary-table thead th { color: #fff; font-size: 12px; }
+.budget-declaration-summary-table .summary-description-heading {
+  min-width: 145px;
+  background: #b4759a;
+  text-align: left;
+}
+.budget-declaration-summary-table .summary-debit-heading { background: #397bc5; text-align: center; }
+.budget-declaration-summary-table .summary-credit-heading { background: #9065b7; text-align: center; }
+.budget-declaration-summary-table thead tr:nth-child(2) th { background: #c17e9d; }
+.budget-declaration-summary-table thead tr:nth-child(2) th:nth-child(-n+3) { background: #518bd0; }
+.budget-declaration-summary-table thead tr:nth-child(2) th:nth-child(n+4) { background: #9d75c1; }
+.budget-declaration-summary-table tbody th { text-align: left; font-weight: 600; }
+.budget-declaration-summary-table .summary-total { color: #b3261e; font-weight: 700; }
+.budget-declaration-summary-balance {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 10px;
+  background: #711d49;
+  color: #fff;
+  text-align: center;
+}
+.budget-declaration-summary-balance h3 { margin: 0; font-size: 18px; }
+.budget-declaration-summary-balance strong { font-size: 25px; line-height: 1.2; }
+.budget-declaration-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; margin-bottom: 14px;
+}
+.budget-declaration-heading .report-head { margin: 0; }
+.budget-declaration-subheading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.budget-declaration-subheading p { margin: 2px 0 0; }
+.budget-declaration-actions { display: flex; align-items: center; gap: 8px; }
+.budget-declaration-list-panel { min-width: 0; }
+.budget-declaration-list-panel h3 { margin: 0 0 12px; }
+.budget-declaration-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.budget-declaration-filters select { min-width: 170px; }
+.budget-declaration-period-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.budget-declaration-filters .budget-declaration-period-filter select { min-width: 120px; }
+.budget-declaration-filters input { min-width: 220px; }
+.budget-declaration-table-wrap { overflow-x: auto; }
+#budget-declarations-table { width: 100%; min-width: 1020px; border-collapse: collapse; }
+#budget-declarations-table th, #budget-declarations-table td { padding: 4px 8px; text-align: left; }
+#budget-declarations-table th { color: var(--muted); font-size: 12px; }
+#budget-declarations-table tbody button { height: 28px; padding: 0 8px; font-size: 12px; }
+#budget-declarations-table td:last-child { text-align: right; }
+.budget-declaration-empty { margin: 18px 0; color: var(--muted); text-align: center; }
+#budget-declaration-dialog { max-height: 90vh; overflow-y: auto; }
+.budget-declaration-form { display: grid; gap: 12px; }
+.budget-declaration-form > p { margin: 0; color: var(--muted); }
+.budget-declaration-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.budget-declaration-form input, .budget-declaration-form select {
+  width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit;
+}
+.budget-declaration-form input[readonly], .budget-declaration-form :disabled {
+  background: var(--bg); color: var(--muted);
+}
+.budget-declaration-status { margin: 0; color: var(--muted); }
+.budget-declaration-status.error, .budget-declaration-page-status.error { color: var(--danger); }
+.budget-declaration-status.password-success, .budget-declaration-page-status.password-success {
+  color: var(--accent); font-weight: 600;
+}
+.budget-declaration-page-status { margin: 0; color: var(--muted); }
+@media (max-width: 560px) {
+  .budget-declaration-heading { align-items: flex-start; flex-direction: column; }
+  .budget-declaration-actions { flex-wrap: wrap; }
+  .budget-declaration-summary { grid-template-columns: minmax(0, 1fr); }
+  .budget-declaration-summary-balance { min-height: 100px; }
+  .budget-declaration-filters { display: grid; grid-template-columns: 1fr; }
+  .budget-declaration-filters select, .budget-declaration-filters input { min-width: 0; width: 100%; }
+  .budget-declaration-period-filter { display: grid; grid-template-columns: 55px minmax(0, 1fr); }
+}

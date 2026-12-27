@@ -506,8 +506,7 @@ $("expense-form").addEventListener("submit", async (event) => {
   }
 });
 
-(async function initExpensePage() {
-  await TaskTracker.init();
+async function loadAndRenderExpenses() {
   try {
     await TaskTracker.loadExpenseEntries();
   } catch (error) {
@@ -516,4 +515,13 @@ $("expense-form").addEventListener("submit", async (event) => {
   }
   entries = TaskTracker.getExpenseEntries();
   renderEntries();
+}
+
+document.addEventListener("tracker:route-change", (event) => {
+  if (event.detail === "expenses") void loadAndRenderExpenses();
+});
+
+(async function initExpensePage() {
+  await TaskTracker.init();
+  await loadAndRenderExpenses();
 })();

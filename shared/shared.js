@@ -11,6 +11,24 @@ window.TaskTracker = (() => {
   const BUDGET_GL_ROOT_PARENT_ID = 10000;
   const BUDGET_GL_HEADERS = ["accountId", "accountNumber", "accountName", "parentAccountId", "category", "amount"];
   const GL_CATEGORIES = Object.freeze(["Assets", "Liabilities", "Equity", "Income", "Expenses"]);
+  const BUDGET_ITEM_SHEET_NAME = "budget_items";
+  const BUDGET_ITEM_REQUIRED_HEADERS = ["itemCode", "itemName", "itemCategory"];
+  const BUDGET_ITEM_OPTIONAL_HEADERS = ["glNumber", "glName", "glCode"];
+  const BUDGET_ITEM_HEADERS = ["itemCode", "itemName", "itemCategory", "glNumber", "glCode"];
+  const BUDGET_ITEM_CATEGORIES = Object.freeze(["Asset", "Liability", "Expense", "Income", "Owners Equity"]);
+  const BUDGET_ITEM_GL_CATEGORIES = Object.freeze({
+    Asset: "Assets",
+    Liability: "Liabilities",
+    Expense: "Expenses",
+    Income: "Income",
+    "Owners Equity": "Equity",
+  });
+  const BUDGET_ITEM_PARENT_GL_CODES = new Set([10000000, 20000000, 30000000, 40000000, 50000000]);
+  const BUDGET_DECLARATION_SHEET_NAME = "budget";
+  const BUDGET_DECLARATION_HEADERS = [
+    "budgetId", "budgetMonth", "itemCode", "glNumber", "itemName",
+    "category", "expectedCost", "actualCost", "year", "month",
+  ];
   const EXPENSE_HEADERS = [
     "Date", "Breakfast", "Lunch", "Conveyance", "Dinner", "Night Allowance",
     "Details", "IsBilled", "Payment Status", "Is Replacement Leave", "Client",
@@ -68,11 +86,15 @@ window.TaskTracker = (() => {
   let taskNotes = [];
   let expenseEntries = [];
   let budgetGLAccounts = [];
+  let budgetItems = [];
+  let budgetDeclarations = [];
   let deletedBudgetGLAccountIds = new Set();
   let googleSheetId = "";
   let notesSheetReadyId = "";
   let expenseSheetReadyId = "";
   let budgetGLSheetReadyId = "";
+  let budgetItemSheetReadyId = "";
+  let budgetDeclarationSheetReadyId = "";
   let sheetRowCount = 0;
   let deletedTaskIds = new Set();
   let sheetsReady = false;
@@ -493,6 +515,20 @@ window.TaskTracker = (() => {
       }
       return JSON.parse(localStorage.getItem("budgetGLAccounts") || "[]");
     },
+    async getBudgetItems() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("budgetItems");
+        return Array.isArray(data.budgetItems) ? data.budgetItems : [];
+      }
+      return JSON.parse(localStorage.getItem("budgetItems") || "[]");
+    },
+    async getBudgetDeclarations() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("budgetDeclarations");
+        return Array.isArray(data.budgetDeclarations) ? data.budgetDeclarations : [];
+      }
+      return JSON.parse(localStorage.getItem("budgetDeclarations") || "[]");
+    },
     async getDeletedBudgetGLAccountIds() {
       if (hasChrome) {
         const data = await chrome.storage.local.get("deletedBudgetGLAccountIds");
@@ -538,6 +574,14 @@ window.TaskTracker = (() => {
     async setBudgetGLAccounts(list) {
       if (hasChrome) await chrome.storage.local.set({ budgetGLAccounts: list });
       else localStorage.setItem("budgetGLAccounts", JSON.stringify(list));
+    },
+    async setBudgetItems(list) {
+      if (hasChrome) await chrome.storage.local.set({ budgetItems: list });
+      else localStorage.setItem("budgetItems", JSON.stringify(list));
+    },
+    async setBudgetDeclarations(list) {
+      if (hasChrome) await chrome.storage.local.set({ budgetDeclarations: list });
+      else localStorage.setItem("budgetDeclarations", JSON.stringify(list));
     },
     async setDeletedBudgetGLAccountIds(list) {
       if (hasChrome) await chrome.storage.local.set({ deletedBudgetGLAccountIds: list });
@@ -650,7 +694,11 @@ window.TaskTracker = (() => {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw new Error(body.error && body.error.message ? body.error.message : `Google Sheets request failed (${response.status}).`);
+        const message = body.error && body.error.message;
+        if (response.status === 403 && message === "The caller does not have permission") {
+          throw new Error("The Google account used by this extension needs Editor access to this spreadsheet. Share it with that account, then reconnect.");
+        }
+        throw new Error(message || `Google Sheets request failed (${response.status}).`);
       }
       return response.status === 204 ? null : response.json();
     } finally {
@@ -1083,6 +1131,18 @@ window.TaskTracker = (() => {
     return Number(text.replace(/,/g, ""));
   }
 
+  function parseBudgetAmount(value) {
+    if (typeof value === "number") return Number.isFinite(value) ? value : NaN;
+    const text = String(value ?? "").trim();
+    if (!text) return NaN;
+    const parenthesizedNegative = /^\(.*\)$/.test(text);
+    const numericText = text.replace(/,/g, "").replace(/[^0-9.-]/g, "");
+    if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(numericText)) return NaN;
+    const amount = Number(numericText);
+    if (!Number.isFinite(amount)) return NaN;
+    return parenthesizedNegative ? -Math.abs(amount) : amount;
+  }
+
   function normalizeBudgetGLCategory(value, rowNumber) {
     const normalized = String(value ?? "").trim().toLowerCase().replace(/[^a-z]/g, "");
     const categories = {
@@ -1193,6 +1253,21 @@ window.TaskTracker = (() => {
 
   function getBudgetGLAccounts() {
     return budgetGLAccounts.map((account) => ({ ...account }));
+  }
+
+  function getBudgetItemGLNumber(item) {
+    if (item && item.glNumber != null) return item.glNumber;
+    const glCode = item && item.glCode != null && item.glCode !== "" ? Number(item.glCode) : NaN;
+    let account = Number.isSafeInteger(glCode)
+      ? budgetGLAccounts.find((candidate) => candidate.accountId === glCode) ||
+        budgetGLAccounts.find((candidate) => candidate.accountNumber === glCode)
+      : null;
+    if (!account && item && item.glName) {
+      const matchingAccounts = budgetGLAccounts.filter((candidate) =>
+        candidate.accountName.trim().toLocaleLowerCase() === String(item.glName).trim().toLocaleLowerCase());
+      if (matchingAccounts.length === 1) account = matchingAccounts[0];
+    }
+    return account ? account.accountNumber : null;
   }
 
   function notifyBudgetGLAccounts() {
@@ -1383,6 +1458,623 @@ window.TaskTracker = (() => {
       return { synced: true };
     } catch (error) {
       return { synced: false, error };
+    }
+  }
+
+  async function ensureBudgetItemSheet(sheetId) {
+    if (budgetItemSheetReadyId === sheetId) return;
+    let titles = await sheetTitles(sheetId);
+    if (!titles.includes(BUDGET_ITEM_SHEET_NAME)) {
+      try {
+        await sheetsApiRequest(sheetId, ":batchUpdate", {
+          method: "POST",
+          body: JSON.stringify({ requests: [{ addSheet: { properties: { title: BUDGET_ITEM_SHEET_NAME } } }] }),
+        });
+      } catch (error) {
+        titles = await sheetTitles(sheetId);
+        if (!titles.includes(BUDGET_ITEM_SHEET_NAME)) throw error;
+      }
+    }
+    budgetItemSheetReadyId = sheetId;
+  }
+
+  function budgetItemGLAccounts(category) {
+    const glCategory = BUDGET_ITEM_GL_CATEGORIES[category];
+    if (!glCategory) return [];
+    return budgetGLAccounts.filter((account) =>
+      account.category === glCategory &&
+      !BUDGET_ITEM_PARENT_GL_CODES.has(Number(account.accountNumber)) &&
+      !BUDGET_ITEM_PARENT_GL_CODES.has(Number(account.accountId)));
+  }
+
+  function validateBudgetItems(items) {
+    const codes = new Set();
+    const names = new Set();
+    items.forEach((item) => {
+      if (!Number.isSafeInteger(item.itemCode) || item.itemCode < 1) {
+        throw new Error("Budget item codes must be positive whole numbers.");
+      }
+      if (!String(item.itemName || "").trim()) {
+        throw new Error(`Budget item ${item.itemCode} has a blank name.`);
+      }
+      if (!BUDGET_ITEM_CATEGORIES.includes(item.itemCategory)) {
+        throw new Error(`Budget item ${item.itemCode} has an unsupported category.`);
+      }
+      ["glNumber", "glCode"].forEach((field) => {
+        const value = item[field];
+        if (value != null && value !== "" && (!Number.isSafeInteger(value) || value < 1)) {
+          throw new Error(`Budget item ${item.itemCode} has an invalid ${field}.`);
+        }
+      });
+      if (codes.has(item.itemCode)) throw new Error(`Budget Items has duplicate item code ${item.itemCode}.`);
+      const normalizedName = item.itemName.trim().toLocaleLowerCase();
+      if (names.has(normalizedName)) throw new Error(`Budget Items has duplicate item name "${item.itemName}".`);
+      codes.add(item.itemCode);
+      names.add(normalizedName);
+    });
+  }
+
+  async function readSheetBudgetItems(sheetId) {
+    const result = await sheetsRequest(sheetId, `'${BUDGET_ITEM_SHEET_NAME}'!A:Z`, { method: "GET" });
+    const values = result.values || [];
+    if (!values.length) {
+      await sheetsRequest(sheetId, `'${BUDGET_ITEM_SHEET_NAME}'!A1:E`, {
+        method: "PUT",
+        body: JSON.stringify({ majorDimension: "ROWS", values: [BUDGET_ITEM_HEADERS] }),
+      });
+      return { items: [], rowCount: 1, headers: BUDGET_ITEM_HEADERS };
+    }
+    const header = values[0].map((cell) => String(cell).trim());
+    const normalizeHeader = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    const headerIndexes = new Map();
+    header.forEach((name, index) => {
+      const normalizedName = normalizeHeader(name);
+      if (![...BUDGET_ITEM_REQUIRED_HEADERS, ...BUDGET_ITEM_OPTIONAL_HEADERS]
+        .some((known) => normalizeHeader(known) === normalizedName)) return;
+      if (headerIndexes.has(normalizedName)) {
+        throw new Error(`${BUDGET_ITEM_SHEET_NAME} has a duplicate "${name}" column in row 1.`);
+      }
+      headerIndexes.set(normalizedName, index);
+    });
+    const missingHeaders = BUDGET_ITEM_REQUIRED_HEADERS
+      .filter((name) => !headerIndexes.has(normalizeHeader(name)));
+    if (missingHeaders.length) {
+      throw new Error(
+        `${BUDGET_ITEM_SHEET_NAME} is missing required columns in row 1: ${missingHeaders.join(", ")}. ` +
+        `Found: ${header.filter(Boolean).join(", ") || "(none)"}.`
+      );
+    }
+    const column = (name) => headerIndexes.get(normalizeHeader(name));
+    const optionalInteger = (row, name) => {
+      const index = column(name);
+      if (index == null || String(row[index] ?? "").trim() === "") return null;
+      return parseBudgetGLInteger(row[index]);
+    };
+    const rows = values.slice(1).map((row, index) => ({ row, rowNumber: index + 2 }))
+      .filter(({ row }) => row.some((cell) => String(cell ?? "").trim() !== ""));
+    const items = rows.map(({ row, rowNumber }) => {
+      const itemCode = parseBudgetGLInteger(row[column("itemCode")]);
+      const itemName = String(row[column("itemName")] ?? "").trim();
+      const rawItemCategory = String(row[column("itemCategory")] ?? "").trim();
+      const normalizedCategory = BUDGET_ITEM_CATEGORIES.find((category) =>
+        category.toLocaleLowerCase() === rawItemCategory.toLocaleLowerCase());
+      const itemCategory = normalizedCategory || rawItemCategory;
+      const glNumber = optionalInteger(row, "glNumber");
+      const glNameIndex = column("glName");
+      const glName = glNameIndex == null ? "" : String(row[glNameIndex] ?? "").trim();
+      const glCode = optionalInteger(row, "glCode");
+      if (!Number.isSafeInteger(itemCode) || itemCode < 1) {
+        throw new Error(`${BUDGET_ITEM_SHEET_NAME} has an invalid item code on row ${rowNumber}.`);
+      }
+      if (!itemName) throw new Error(`${BUDGET_ITEM_SHEET_NAME} has a blank item name on row ${rowNumber}.`);
+      if (!BUDGET_ITEM_CATEGORIES.includes(itemCategory)) {
+        throw new Error(
+          `${BUDGET_ITEM_SHEET_NAME} has unsupported item category "${itemCategory || "(blank)"}" ` +
+          `on row ${rowNumber}. Use one of: ${BUDGET_ITEM_CATEGORIES.join(", ")}.`
+        );
+      }
+      return { itemCode, itemName, itemCategory, glNumber, glName, glCode, synced: true };
+    });
+    validateBudgetItems(items);
+    return { items, rowCount: values.length, headers: header };
+  }
+
+  async function writeSheetBudgetItems(sheetId, items, existingRowCount, existingHeaders) {
+    const headers = [...existingHeaders];
+    const normalizeHeader = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    const presentHeaders = new Set(headers.map(normalizeHeader));
+    BUDGET_ITEM_OPTIONAL_HEADERS.forEach((name) => {
+      if (!presentHeaders.has(normalizeHeader(name)) &&
+          items.some((item) => item[name] != null && item[name] !== "")) {
+        headers.push(name);
+      }
+    });
+    const values = [
+      headers,
+      ...items.map((item) => headers.map((name) => {
+        switch (normalizeHeader(name)) {
+          case "itemcode": return item.itemCode;
+          case "itemname": return item.itemName;
+          case "itemcategory": return item.itemCategory;
+          case "glnumber": return item.glNumber ?? "";
+          case "glname": return item.glName || "";
+          case "glcode": return item.glCode ?? "";
+          default: return "";
+        }
+      })),
+    ];
+    while (values.length < existingRowCount) values.push(Array(headers.length).fill(""));
+    const endColumn = String.fromCharCode(64 + headers.length);
+    await sheetsRequest(sheetId, `'${BUDGET_ITEM_SHEET_NAME}'!A1:${endColumn}`, {
+      method: "PUT",
+      body: JSON.stringify({ majorDimension: "ROWS", values }),
+    });
+  }
+
+  function getBudgetItems() {
+    return budgetItems.map((item) => ({ ...item }));
+  }
+
+  async function syncBudgetItems() {
+    await ensureBudgetItemSheet(googleSheetId);
+    const sheet = await readSheetBudgetItems(googleSheetId);
+    const itemsByCode = new Map(sheet.items.map((item) => [item.itemCode, item]));
+    let needsWrite = false;
+    let maxCode = Math.max(
+      0,
+      ...sheet.items.map((item) => item.itemCode),
+      ...budgetItems.map((item) => item.itemCode)
+    );
+    const localItems = [];
+    budgetItems.forEach((storedItem) => {
+      let item = storedItem;
+      if (item.isNew && itemsByCode.has(item.itemCode)) {
+        if (maxCode >= Number.MAX_SAFE_INTEGER) {
+          throw new Error("No more safe numeric item codes are available.");
+        }
+        item = { ...item, itemCode: ++maxCode };
+      }
+      localItems.push(item);
+      const remote = itemsByCode.get(item.itemCode);
+      if (item.synced && remote) itemsByCode.set(item.itemCode, remote);
+      else {
+        itemsByCode.set(item.itemCode, { ...item, synced: false });
+        needsWrite = true;
+      }
+    });
+    const mergedItems = [...itemsByCode.values()].sort((first, second) => first.itemCode - second.itemCode);
+    validateBudgetItems(mergedItems);
+    budgetItems = localItems;
+    await store.setBudgetItems(budgetItems);
+    if (needsWrite || mergedItems.length !== sheet.items.length) {
+      await writeSheetBudgetItems(googleSheetId, mergedItems, sheet.rowCount, sheet.headers);
+    }
+    budgetItems = mergedItems.map((item) => ({ ...item, synced: true, isNew: false }));
+    await store.setBudgetItems(budgetItems);
+    document.dispatchEvent(new CustomEvent("tracker:budget-items-changed", {
+      detail: { items: getBudgetItems() },
+    }));
+    return getBudgetItems();
+  }
+
+  async function loadBudgetItems() {
+    budgetItems = await store.getBudgetItems();
+    validateBudgetItems(budgetItems);
+    if (googleSheetId && sheetsReady) return syncBudgetItems();
+    return getBudgetItems();
+  }
+
+  function previewBudgetItemCode(existingItemCode = "") {
+    if (existingItemCode !== "") return Number(existingItemCode);
+    const maxCode = budgetItems.reduce((max, item) => Math.max(max, item.itemCode), 0);
+    if (maxCode >= Number.MAX_SAFE_INTEGER) throw new Error("No more safe numeric item codes are available.");
+    return maxCode + 1;
+  }
+
+  async function saveBudgetItem(input) {
+    let previousSyncError = null;
+    if (googleSheetId && sheetsReady) {
+      try {
+        await syncBudgetItems();
+      } catch (error) {
+        previousSyncError = error;
+        budgetItems = await store.getBudgetItems();
+      }
+    } else {
+      budgetItems = await store.getBudgetItems();
+    }
+
+    const itemName = String(input.itemName || "").trim();
+    if (!itemName) throw new Error("Enter a budget item name.");
+    if (itemName.length > 120) throw new Error("Budget item names must be 120 characters or fewer.");
+    const itemCategory = String(input.itemCategory || "").trim();
+    if (!BUDGET_ITEM_CATEGORIES.includes(itemCategory)) throw new Error("Choose a valid item category.");
+    const editing = input.itemCode !== "" && input.itemCode != null;
+    const itemCode = editing ? Number(input.itemCode) : previewBudgetItemCode();
+    if (!Number.isSafeInteger(itemCode) || itemCode < 1) throw new Error("The selected item code is invalid.");
+    const existing = editing ? budgetItems.find((item) => item.itemCode === itemCode) : null;
+    if (editing && !existing) throw new Error("The selected budget item could not be found.");
+    if (budgetItems.some((item) =>
+      item.itemCode !== itemCode && item.itemName.trim().toLocaleLowerCase() === itemName.toLocaleLowerCase())) {
+      throw new Error("Budget item names must be unique.");
+    }
+
+    const glCode = String(input.glCode || "").trim() === "" ? null : Number(input.glCode);
+    const glAccount = glCode == null
+      ? null
+      : budgetItemGLAccounts(itemCategory).find((account) => account.accountId === glCode);
+    if (glCode != null && !glAccount) {
+      throw new Error("Choose a GL account that matches the selected item category.");
+    }
+    const item = {
+      itemCode,
+      itemName,
+      itemCategory,
+      glNumber: glAccount ? glAccount.accountNumber : null,
+      glName: glAccount ? glAccount.accountName : "",
+      glCode: glAccount ? glAccount.accountId : null,
+      synced: false,
+      isNew: existing ? Boolean(existing.isNew) : true,
+    };
+    const nextItems = existing
+      ? budgetItems.map((current) => current.itemCode === itemCode ? item : current)
+      : [...budgetItems, item];
+    validateBudgetItems(nextItems);
+    budgetItems = nextItems;
+    await store.setBudgetItems(budgetItems);
+
+    if (!googleSheetId || !sheetsReady) return { item: { ...item }, synced: false };
+    try {
+      const syncedItems = await syncBudgetItems();
+      const syncedItem = syncedItems.find((current) =>
+        current.itemName.toLocaleLowerCase() === itemName.toLocaleLowerCase());
+      return { item: syncedItem || { ...item }, synced: true };
+    } catch (error) {
+      return { item: { ...item }, synced: false, error: previousSyncError || error };
+    }
+  }
+
+  async function ensureBudgetDeclarationSheet(sheetId) {
+    if (budgetDeclarationSheetReadyId === sheetId) return;
+    let titles = await sheetTitles(sheetId);
+    if (!titles.includes(BUDGET_DECLARATION_SHEET_NAME)) {
+      try {
+        await sheetsApiRequest(sheetId, ":batchUpdate", {
+          method: "POST",
+          body: JSON.stringify({
+            requests: [{ addSheet: { properties: { title: BUDGET_DECLARATION_SHEET_NAME } } }],
+          }),
+        });
+      } catch (error) {
+        titles = await sheetTitles(sheetId);
+        if (!titles.includes(BUDGET_DECLARATION_SHEET_NAME)) throw error;
+      }
+    }
+    budgetDeclarationSheetReadyId = sheetId;
+  }
+
+  function validateBudgetDeclarations(declarations) {
+    const ids = new Set();
+    declarations.forEach((declaration) => {
+      if (!Number.isSafeInteger(declaration.budgetId) || declaration.budgetId < 1) {
+        throw new Error("Budget declaration IDs must be positive whole numbers.");
+      }
+      if (!Number.isSafeInteger(declaration.itemCode) || declaration.itemCode < 1) {
+        throw new Error(`Budget declaration ${declaration.budgetId} has an invalid item code.`);
+      }
+      if (!String(declaration.itemName || "").trim()) {
+        throw new Error(`Budget declaration ${declaration.budgetId} has a blank item name.`);
+      }
+      if (!String(declaration.category || "").trim()) {
+        throw new Error(`Budget declaration ${declaration.budgetId} has a blank category.`);
+      }
+      if (!String(declaration.budgetMonth || "").trim()) {
+        throw new Error(`Budget declaration ${declaration.budgetId} has a blank budget month.`);
+      }
+      if (declaration.glNumber != null &&
+          (!Number.isSafeInteger(declaration.glNumber) || declaration.glNumber < 1)) {
+        throw new Error(`Budget declaration ${declaration.budgetId} has an invalid GL number.`);
+      }
+      if (!Number.isFinite(declaration.expectedCost)) {
+        throw new Error(`Budget declaration ${declaration.budgetId} has an invalid expected cost.`);
+      }
+      if (!Number.isSafeInteger(declaration.year) || declaration.year < 2023 ||
+          !Number.isSafeInteger(declaration.month) || declaration.month < 1 || declaration.month > 12) {
+        throw new Error(`Budget declaration ${declaration.budgetId} has an invalid month or year.`);
+      }
+      if (ids.has(declaration.budgetId)) {
+        throw new Error(`Budget declarations has duplicate ID ${declaration.budgetId}.`);
+      }
+      ids.add(declaration.budgetId);
+    });
+  }
+
+  async function readSheetBudgetDeclarations(sheetId) {
+    const result = await sheetsRequest(
+      sheetId,
+      `'${BUDGET_DECLARATION_SHEET_NAME}'!A:Z`,
+      { method: "GET", querySuffix: "?valueRenderOption=UNFORMATTED_VALUE" }
+    );
+    const values = result.values || [];
+    if (!values.length) {
+      const endColumn = String.fromCharCode(64 + BUDGET_DECLARATION_HEADERS.length);
+      await sheetsRequest(sheetId, `'${BUDGET_DECLARATION_SHEET_NAME}'!A1:${endColumn}`, {
+        method: "PUT",
+        body: JSON.stringify({ majorDimension: "ROWS", values: [BUDGET_DECLARATION_HEADERS] }),
+      });
+      return { declarations: [], rowCount: 1, headers: BUDGET_DECLARATION_HEADERS };
+    }
+
+    const header = values[0].map((cell) => String(cell).trim());
+    const normalizeHeader = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    const aliases = {
+      budgetId: ["budgetId"],
+      budgetMonth: ["budgetMonth"],
+      itemCode: ["itemCode"],
+      itemName: ["itemName"],
+      glNumber: ["glNumber"],
+      category: ["category", "itemCategory"],
+      expectedCost: ["expectedCost", "expectedCode"],
+      actualCost: ["actualCost"],
+      year: ["year"],
+      month: ["month"],
+    };
+    const columns = {};
+    Object.entries(aliases).forEach(([field, names]) => {
+      const matches = header
+        .map((name, index) => ({ name, index, normalized: normalizeHeader(name) }))
+        .filter((column) => names.some((alias) => normalizeHeader(alias) === column.normalized));
+      if (matches.length > 1) {
+        throw new Error(`${BUDGET_DECLARATION_SHEET_NAME} has duplicate columns for "${field}" in row 1.`);
+      }
+      if (matches.length === 1) columns[field] = matches[0].index;
+    });
+    const requiredFields = [
+      "budgetId", "budgetMonth", "itemCode", "itemName", "glNumber",
+      "category", "expectedCost", "year",
+    ];
+    const missingHeaders = requiredFields.filter((field) => columns[field] == null);
+    if (missingHeaders.length) {
+      throw new Error(
+        `${BUDGET_DECLARATION_SHEET_NAME} is missing required columns in row 1: ${missingHeaders.join(", ")}. ` +
+        `Found: ${header.filter(Boolean).join(", ") || "(none)"}.`
+      );
+    }
+    const rows = values.slice(1)
+      .map((row, index) => ({ row, rowNumber: index + 2 }))
+      .filter(({ row }) => row.some((cell) => String(cell ?? "").trim() !== ""));
+    const declarations = rows.map(({ row, rowNumber }) => {
+      const cell = (field) => row[columns[field]];
+      const budgetId = parseBudgetGLInteger(cell("budgetId"));
+      const itemCode = parseBudgetGLInteger(cell("itemCode"));
+      const itemName = String(cell("itemName") ?? "").trim();
+      const glNumberText = String(cell("glNumber") ?? "").trim();
+      const glNumber = glNumberText ? parseBudgetGLInteger(glNumberText) : null;
+      const expectedCost = parseBudgetAmount(cell("expectedCost"));
+      const year = parseBudgetGLInteger(cell("year"));
+      const budgetMonth = String(cell("budgetMonth") ?? "").trim();
+      const explicitMonth = columns.month == null ? "" : String(cell("month") ?? "").trim();
+      const isoMonthMatch = /^(\d{4})-(\d{1,2})$/.exec(budgetMonth);
+      const numericMonthMatch = /^(\d{1,2})[/-](\d{4})$/.exec(budgetMonth);
+      const parsedDate = new Date(budgetMonth);
+      const parsedBudgetMonth = isoMonthMatch
+        ? Number(isoMonthMatch[2])
+        : numericMonthMatch
+          ? Number(numericMonthMatch[1])
+          : Number.isNaN(parsedDate.getTime()) ? NaN : parsedDate.getMonth() + 1;
+      const month = explicitMonth ? parseBudgetGLInteger(explicitMonth) : parsedBudgetMonth;
+      const normalizedBudgetMonth = Number.isSafeInteger(year) &&
+        Number.isSafeInteger(month) && month >= 1 && month <= 12
+        ? `${String(month).padStart(2, "0")}-${year}`
+        : budgetMonth;
+      const actualCost = columns.actualCost == null ? null : cell("actualCost") ?? "";
+      const declaration = {
+        budgetId,
+        budgetMonth: normalizedBudgetMonth,
+        itemCode,
+        itemName,
+        glNumber,
+        category: String(cell("category") ?? "").trim(),
+        expectedCost,
+        actualCost,
+        year,
+        month,
+        synced: true,
+      };
+      try {
+        validateBudgetDeclarations([declaration]);
+      } catch (error) {
+        throw new Error(`${error.message} (row ${rowNumber})`);
+      }
+      return declaration;
+    });
+    validateBudgetDeclarations(declarations);
+    return { declarations, rowCount: values.length, headers: header };
+  }
+
+  async function writeSheetBudgetDeclarations(sheetId, declarations, existingRowCount, sheetHeaders) {
+    const headers = [...sheetHeaders];
+    const normalizeHeader = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    if (!headers.some((name) => normalizeHeader(name) === "month")) headers.push("month");
+    const values = [
+      headers,
+      ...declarations.map((declaration) => headers.map((name) => {
+        switch (normalizeHeader(name)) {
+          case "budgetid": return declaration.budgetId;
+          case "budgetmonth": return declaration.budgetMonth;
+          case "itemcode": return declaration.itemCode;
+          case "itemname": return declaration.itemName;
+          case "glnumber": return declaration.glNumber ?? "";
+          case "category":
+          case "itemcategory": return declaration.category;
+          case "expectedcost":
+          case "expectedcode": return declaration.expectedCost;
+          case "actualcost": return declaration.actualCost ?? "";
+          case "year": return declaration.year;
+          case "month": return declaration.month;
+          default: return "";
+        }
+      })),
+    ];
+    while (values.length < existingRowCount) {
+      values.push(Array(headers.length).fill(""));
+    }
+    const endColumn = String.fromCharCode(64 + headers.length);
+    await sheetsRequest(sheetId, `'${BUDGET_DECLARATION_SHEET_NAME}'!A1:${endColumn}`, {
+      method: "PUT",
+      body: JSON.stringify({ majorDimension: "ROWS", values }),
+    });
+  }
+
+  function getBudgetDeclarations() {
+    return budgetDeclarations.map((declaration) => ({ ...declaration }));
+  }
+
+  function notifyBudgetDeclarations() {
+    document.dispatchEvent(new CustomEvent("tracker:budget-declarations-changed", {
+      detail: { declarations: getBudgetDeclarations() },
+    }));
+  }
+
+  async function syncBudgetDeclarations() {
+    await ensureBudgetDeclarationSheet(googleSheetId);
+    const sheet = await readSheetBudgetDeclarations(googleSheetId);
+    const declarationsById = new Map(sheet.declarations.map((declaration) => [declaration.budgetId, declaration]));
+    let maxId = Math.max(
+      0,
+      ...sheet.declarations.map((declaration) => declaration.budgetId),
+      ...budgetDeclarations.map((declaration) => declaration.budgetId)
+    );
+    let needsWrite = false;
+    const localDeclarations = [];
+    budgetDeclarations.forEach((storedDeclaration) => {
+      let declaration = storedDeclaration;
+      if (declaration.isNew && declarationsById.has(declaration.budgetId)) {
+        if (maxId >= Number.MAX_SAFE_INTEGER) {
+          throw new Error("No more safe numeric budget IDs are available.");
+        }
+        declaration = { ...declaration, budgetId: ++maxId };
+      }
+      const remote = declarationsById.get(declaration.budgetId);
+      if (remote && remote.actualCost != null) {
+        declaration = { ...declaration, actualCost: remote.actualCost };
+      }
+      localDeclarations.push(declaration);
+      if (declaration.synced && remote) declarationsById.set(declaration.budgetId, remote);
+      else {
+        declarationsById.set(declaration.budgetId, { ...declaration, synced: false });
+        needsWrite = true;
+      }
+    });
+    const mergedDeclarations = [...declarationsById.values()]
+      .sort((first, second) => first.budgetId - second.budgetId);
+    validateBudgetDeclarations(mergedDeclarations);
+    budgetDeclarations = localDeclarations;
+    await store.setBudgetDeclarations(budgetDeclarations);
+    if (needsWrite || mergedDeclarations.length !== sheet.declarations.length) {
+      await writeSheetBudgetDeclarations(
+        googleSheetId, mergedDeclarations, sheet.rowCount, sheet.headers
+      );
+    }
+    budgetDeclarations = mergedDeclarations.map((declaration) => ({
+      ...declaration,
+      synced: true,
+      isNew: false,
+    }));
+    await store.setBudgetDeclarations(budgetDeclarations);
+    notifyBudgetDeclarations();
+    return getBudgetDeclarations();
+  }
+
+  async function loadBudgetDeclarations() {
+    budgetDeclarations = await store.getBudgetDeclarations();
+    validateBudgetDeclarations(budgetDeclarations);
+    if (googleSheetId && sheetsReady) return syncBudgetDeclarations();
+    return getBudgetDeclarations();
+  }
+
+  function previewBudgetDeclarationId() {
+    const maxId = budgetDeclarations.reduce((max, declaration) =>
+      Math.max(max, declaration.budgetId), 0);
+    if (maxId >= Number.MAX_SAFE_INTEGER) throw new Error("No more safe numeric budget IDs are available.");
+    return maxId + 1;
+  }
+
+  async function saveBudgetDeclaration(input) {
+    let previousSyncError = null;
+    if (googleSheetId && sheetsReady) {
+      try {
+        await syncBudgetDeclarations();
+      } catch (error) {
+        previousSyncError = error;
+        budgetDeclarations = await store.getBudgetDeclarations();
+      }
+    } else {
+      budgetDeclarations = await store.getBudgetDeclarations();
+    }
+
+    const editing = input.budgetId !== "" && input.budgetId != null;
+    const budgetId = editing ? Number(input.budgetId) : previewBudgetDeclarationId();
+    if (!Number.isSafeInteger(budgetId) || budgetId < 1) {
+      throw new Error("The selected budget ID is invalid.");
+    }
+    const existing = editing
+      ? budgetDeclarations.find((declaration) => declaration.budgetId === budgetId)
+      : null;
+    if (editing && !existing) throw new Error("The selected budget declaration could not be found.");
+
+    const itemCode = Number(input.itemCode);
+    const item = budgetItems.find((budgetItem) => budgetItem.itemCode === itemCode);
+    if (!item) throw new Error("Select a valid budget item.");
+    const monthMatch = /^(\d{2})-(\d{4})$/.exec(String(input.selectedMonth || ""));
+    if (!monthMatch) throw new Error("Select a valid budget month.");
+    const month = Number(monthMatch[1]);
+    const year = Number(monthMatch[2]);
+    const now = new Date();
+    const isFutureMonth = year > now.getFullYear() ||
+      (year === now.getFullYear() && month > now.getMonth() + 1);
+    if (year < 2023 || month < 1 || month > 12 || isFutureMonth) {
+      throw new Error("Choose a budget month from January 2023 through the current month.");
+    }
+    const expectedCostText = String(input.expectedCost ?? "").trim();
+    const expectedCost = expectedCostText === "" ? NaN : Number(expectedCostText);
+    if (!Number.isFinite(expectedCost)) throw new Error("Enter a valid number for expected cost.");
+    const budgetMonth = `${String(month).padStart(2, "0")}-${year}`;
+    const declaration = {
+      budgetId,
+      budgetMonth,
+      itemCode: item.itemCode,
+      itemName: item.itemName,
+      glNumber: getBudgetItemGLNumber(item),
+      category: item.itemCategory,
+      expectedCost,
+      actualCost: existing && existing.actualCost != null ? existing.actualCost : null,
+      year,
+      month,
+      synced: false,
+      isNew: existing ? Boolean(existing.isNew) : true,
+    };
+    const nextDeclarations = existing
+      ? budgetDeclarations.map((current) => current.budgetId === budgetId ? declaration : current)
+      : [...budgetDeclarations, declaration];
+    validateBudgetDeclarations(nextDeclarations);
+    budgetDeclarations = nextDeclarations;
+    await store.setBudgetDeclarations(budgetDeclarations);
+
+    if (!googleSheetId || !sheetsReady) return { declaration: { ...declaration }, synced: false };
+    try {
+      const syncedDeclarations = await syncBudgetDeclarations();
+      const syncedDeclaration = syncedDeclarations.find((current) =>
+        current.budgetMonth === budgetMonth &&
+        current.itemCode === item.itemCode &&
+        current.expectedCost === expectedCost);
+      return { declaration: syncedDeclaration || { ...declaration }, synced: true };
+    } catch (error) {
+      return {
+        declaration: { ...declaration },
+        synced: false,
+        error: previousSyncError || error,
+      };
     }
   }
 
@@ -1707,6 +2399,12 @@ window.TaskTracker = (() => {
           if (changes.deletedBudgetGLAccountIds) {
             deletedBudgetGLAccountIds = new Set(changes.deletedBudgetGLAccountIds.newValue || []);
           }
+          if (changes.budgetDeclarations) {
+            budgetDeclarations = Array.isArray(changes.budgetDeclarations.newValue)
+              ? changes.budgetDeclarations.newValue
+              : [];
+            notifyBudgetDeclarations();
+          }
         }
       });
     }
@@ -1749,7 +2447,7 @@ window.TaskTracker = (() => {
   }
 
   return {
-    STATUSES, GL_CATEGORIES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
+    STATUSES, GL_CATEGORIES, BUDGET_ITEM_CATEGORIES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
     nextTaskId, assignNumericTaskIds, updatePagination,
     pretty, dayCount, esc, isOverdue, badge, toast, download,
     init, subscribe, getTasks: () => tasks.slice(), saveTasks,
@@ -1761,6 +2459,12 @@ window.TaskTracker = (() => {
     loadExpenseEntries, getExpenseEntries, saveExpenseEntry, importExpenseEntries, deleteExpenseEntry,
     loadBudgetGLAccounts, getBudgetGLAccounts, previewBudgetGLAccount, saveBudgetGLAccount,
     deleteBudgetGLAccount,
+    loadBudgetItems, getBudgetItems,
+    getBudgetItemGLNumber,
+    getBudgetItemGLAccounts: (category) => budgetItemGLAccounts(category).map((account) => ({ ...account })),
+    previewBudgetItemCode, saveBudgetItem,
+    loadBudgetDeclarations, getBudgetDeclarations,
+    previewBudgetDeclarationId, saveBudgetDeclaration,
     setLockEnabled, isLockEnabled: () => lockEnabled,
     changeLockPassword, updatePasswordHint,
     getPasswordHint: () => lockConfig && lockConfig.hint || "",
