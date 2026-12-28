@@ -90,18 +90,22 @@
     <label for="budget-declaration-month">Budget month
       <select id="budget-declaration-month" required></select>
     </label>
-    <label for="budget-declaration-item">Budget item
-      <select id="budget-declaration-item" required></select>
-    </label>
-    <label for="budget-declaration-item-code">Item code
-      <input id="budget-declaration-item-code" type="text" readonly>
-    </label>
-    <label for="budget-declaration-item-name">Item name
-      <input id="budget-declaration-item-name" type="text" readonly>
-    </label>
-    <label for="budget-declaration-gl-number">GL number
-      <input id="budget-declaration-gl-number" type="text" readonly>
-    </label>
+    <div class="budget-declaration-item-field">
+      <label for="budget-declaration-item-trigger">Budget item</label>
+      <div id="budget-declaration-item-picker" class="budget-declaration-item-picker">
+        <button id="budget-declaration-item-trigger" class="budget-declaration-item-trigger" type="button"
+          aria-haspopup="listbox" aria-expanded="false" aria-controls="budget-declaration-item-results">
+          Select a budget item
+        </button>
+        <div id="budget-declaration-item-popup" class="budget-declaration-item-popup" hidden>
+          <input id="budget-declaration-item-search" type="search" placeholder="Search budget items by name"
+            aria-label="Search budget items by name" autocomplete="off">
+          <div id="budget-declaration-item-results" class="budget-declaration-item-results"
+            role="listbox" aria-label="Available budget items"></div>
+        </div>
+        <select id="budget-declaration-item" class="budget-declaration-item-value" aria-hidden="true" tabindex="-1"></select>
+      </div>
+    </div>
     <label for="budget-declaration-category">Category
       <input id="budget-declaration-category" type="text" readonly>
     </label>

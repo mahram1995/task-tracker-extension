@@ -3,7 +3,6 @@
 const PAGE_SIZE = 15;
 const {
   $, esc, BUDGET_ITEM_CATEGORIES, loadBudgetGLAccounts, loadBudgetItems, getBudgetItems,
-  getBudgetItemGLNumber,
   loadBudgetDeclarations, getBudgetDeclarations, previewBudgetDeclarationId,
   saveBudgetDeclaration, deleteBudgetDeclaration, isGoogleSheetsReady,
 } = TaskTracker;
@@ -13,6 +12,11 @@ const MONTH_NAMES = [
 ];
 const monthSelect = $("budget-declaration-month");
 const itemSelect = $("budget-declaration-item");
+const itemPicker = $("budget-declaration-item-picker");
+const itemTrigger = $("budget-declaration-item-trigger");
+const itemPopup = $("budget-declaration-item-popup");
+const itemSearch = $("budget-declaration-item-search");
+const itemResults = $("budget-declaration-item-results");
 const expectedCostInput = $("budget-declaration-expected-cost");
 const form = $("budget-declaration-form");
 const dialog = $("budget-declaration-dialog");
@@ -29,6 +33,7 @@ const summaryRows = $("budget-declaration-summary-rows");
 const summaryBalance = $("budget-declaration-summary-balance-value");
 let budgetItems = [];
 let declarations = [];
+let selectableBudgetItems = [];
 let page = 1;
 let editingBudgetId = null;
 let dataReady = false;
@@ -125,18 +130,6 @@ function selectedItem() {
 
 function updateItemDetails(fallbackDeclaration = null) {
   const item = selectedItem();
-  $("budget-declaration-item-code").value = item
-    ? String(item.itemCode)
-    : fallbackDeclaration ? String(fallbackDeclaration.itemCode) : "";
-  $("budget-declaration-item-name").value = item
-    ? item.itemName
-    : fallbackDeclaration ? fallbackDeclaration.itemName : "";
-  const glNumber = item ? getBudgetItemGLNumber(item) : null;
-  $("budget-declaration-gl-number").value = glNumber != null
-    ? String(glNumber)
-    : fallbackDeclaration && fallbackDeclaration.glNumber != null
-      ? String(fallbackDeclaration.glNumber)
-      : "";
   $("budget-declaration-category").value = item
     ? item.itemCategory
     : fallbackDeclaration ? fallbackDeclaration.category : "";
@@ -144,9 +137,27 @@ function updateItemDetails(fallbackDeclaration = null) {
 
 function updateActions() {
   const hasItem = Boolean(selectedItem());
-  itemSelect.disabled = !budgetItems.length;
   saveButton.disabled = !dataReady || !hasItem ||
     !monthSelect.value || expectedCostInput.value.trim() === "";
+}
+
+function renderBudgetItemResults() {
+  const query = itemSearch.value.trim().toLocaleLowerCase();
+  const matches = selectableBudgetItems.filter((item) =>
+    !query || item.itemName.toLocaleLowerCase().includes(query) ||
+      String(item.itemCode).includes(query));
+  itemResults.innerHTML = matches.length
+    ? matches.map((item) => `<button type="button" class="budget-declaration-item-option" role="option"
+      aria-selected="${String(item.itemCode) === itemSelect.value}" data-budget-item-code="${esc(item.itemCode)}"
+      ${item.unavailable ? "disabled" : ""}>${esc(item.itemCode)} — ${esc(item.itemName)}${item.unavailable ? " (unavailable)" : ""}</button>`
+    ).join("")
+    : '<p class="budget-declaration-item-empty" role="option" aria-disabled="true">No matching budget items.</p>';
+}
+
+function closeBudgetItemPicker(returnFocus = false) {
+  itemPopup.hidden = true;
+  itemTrigger.setAttribute("aria-expanded", "false");
+  if (returnFocus) itemTrigger.focus();
 }
 
 function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
@@ -162,12 +173,20 @@ function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
   const options = availableItems.map((item) =>
     `<option value="${item.itemCode}">${esc(item.itemCode)} — ${esc(item.itemName)}</option>`
   );
+  selectableBudgetItems = availableItems.slice();
   if (selectedNumber != null && !selectedIsUsed &&
       !availableItems.some((item) => item.itemCode === selectedNumber)) {
     const label = fallbackDeclaration
       ? `${fallbackDeclaration.itemCode} — ${fallbackDeclaration.itemName} (unavailable)`
       : `${selectedNumber} — Item unavailable`;
     options.unshift(`<option value="${selectedNumber}">${esc(label)}</option>`);
+    if (fallbackDeclaration) {
+      selectableBudgetItems.unshift({
+        itemCode: selectedNumber,
+        itemName: fallbackDeclaration.itemName,
+        unavailable: true,
+      });
+    }
   }
   const placeholder = availableItems.length
     ? "Select a budget item"
@@ -177,6 +196,14 @@ function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
     (availableItems.some((item) => item.itemCode === selectedNumber) ||
       Boolean(fallbackDeclaration && Number(fallbackDeclaration.itemCode) === selectedNumber));
   itemSelect.value = selectedAvailable ? String(selectedNumber) : "";
+  const chosenItem = selectedAvailable
+    ? availableItems.find((item) => item.itemCode === selectedNumber) || fallbackDeclaration
+    : null;
+  itemTrigger.textContent = chosenItem
+    ? `${chosenItem.itemCode} — ${chosenItem.itemName}`
+    : placeholder;
+  itemTrigger.disabled = !dataReady || (!availableItems.length && !chosenItem);
+  renderBudgetItemResults();
   updateItemDetails(itemSelect.value ? fallbackDeclaration : null);
   updateActions();
 }
@@ -379,6 +406,41 @@ itemSelect.addEventListener("change", () => {
   updateActions();
 });
 expectedCostInput.addEventListener("input", updateActions);
+itemTrigger.addEventListener("click", () => {
+  if (itemTrigger.disabled) return;
+  itemPopup.hidden = false;
+  itemTrigger.setAttribute("aria-expanded", "true");
+  itemSearch.focus();
+});
+itemSearch.addEventListener("input", renderBudgetItemResults);
+itemSearch.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeBudgetItemPicker(true);
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    itemResults.querySelector(".budget-declaration-item-option:not(:disabled)")?.focus();
+  }
+});
+itemResults.addEventListener("click", (event) => {
+  const option = event.target.closest("button[data-budget-item-code]");
+  if (!option || option.disabled) return;
+  itemSelect.value = option.dataset.budgetItemCode;
+  itemSearch.value = "";
+  updateItemDetails();
+  updateActions();
+  setItemOptions(itemSelect.value);
+  closeBudgetItemPicker(true);
+});
+itemResults.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeBudgetItemPicker(true);
+  }
+});
+document.addEventListener("click", (event) => {
+  if (!itemPicker.contains(event.target)) closeBudgetItemPicker();
+});
 
 $("budget-declarations-table").addEventListener("click", (event) => {
   const edit = event.target.closest("button[data-edit-budget-id]");
@@ -435,6 +497,10 @@ $("budget-declaration-back").addEventListener("click", () => {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!selectedItem()) {
+    setStatus("Select a budget item.", "error");
+    return;
+  }
   if (!form.reportValidity()) return;
   saveButton.disabled = true;
   try {
