@@ -1,6 +1,7 @@
 .dashboard-panels { align-items: start; }
 .dashboard-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .dashboard-actions { margin: 0; flex-shrink: 0; }
+.dashboard-actions .button-link.primary:hover { background: var(--accent); }
 #dashboard-recent { min-width: 680px; }
 .mits-cell { max-width: 180px; overflow-wrap: anywhere; }
 

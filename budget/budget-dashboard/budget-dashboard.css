@@ -86,6 +86,47 @@
   color: var(--ink);
   font: inherit;
 }
+.budget-gl-transaction-summary {
+  min-width: 0;
+  margin-top: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.budget-gl-transaction-summary h3 {
+  margin: 0;
+  padding: 8px 10px;
+  background: #589c4c;
+  color: #fff;
+  font-size: 14px;
+}
+.budget-gl-transaction-table-wrap { overflow-x: auto; }
+.budget-gl-transaction-table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+}
+.budget-gl-transaction-table th, .budget-gl-transaction-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.budget-gl-transaction-table thead th {
+  background: #70a957;
+  color: #fff;
+  font-size: 12px;
+}
+.budget-gl-transaction-table th:first-child,
+.budget-gl-transaction-table td:first-child,
+.budget-gl-transaction-table .gl-account-name { text-align: left; }
+.budget-gl-transaction-table tfoot { font-weight: 700; }
+.budget-gl-transaction-table tfoot th { text-align: left; }
+.budget-gl-transaction-table .empty-gl-transaction-row {
+  padding: 16px;
+  color: var(--muted);
+  text-align: center;
+}
 .budget-item-summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

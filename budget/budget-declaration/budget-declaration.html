@@ -90,19 +90,44 @@
     <label for="budget-declaration-month">Budget month
       <select id="budget-declaration-month" required></select>
     </label>
+<<<<<<< HEAD
     <div class="budget-declaration-item-picker">
      
       <label for="budget-declaration-item">Select item
         <select id="budget-declaration-item" required></select>
       </label>
     </div>
+=======
+    <div class="budget-declaration-item-field">
+      <label for="budget-declaration-item-trigger">Budget item</label>
+      <div id="budget-declaration-item-picker" class="budget-declaration-item-picker">
+        <button id="budget-declaration-item-trigger" class="budget-declaration-item-trigger" type="button"
+          aria-haspopup="listbox" aria-expanded="false" aria-controls="budget-declaration-item-results">
+          Select a budget item
+        </button>
+        <div id="budget-declaration-item-popup" class="budget-declaration-item-popup" hidden>
+          <input id="budget-declaration-item-search" type="search" placeholder="Search budget items by name"
+            aria-label="Search budget items by name" autocomplete="off">
+          <div id="budget-declaration-item-results" class="budget-declaration-item-results"
+            role="listbox" aria-label="Available budget items"></div>
+        </div>
+        <select id="budget-declaration-item" class="budget-declaration-item-value" aria-hidden="true" tabindex="-1"></select>
+      </div>
+    </div>
+    <label for="budget-declaration-category">Category
+      <input id="budget-declaration-category" type="text" readonly>
+    </label>
+>>>>>>> df82ee001969b874148d5e9adcda7578e05a28f7
     <label for="budget-declaration-expected-cost">Expected cost
       <input id="budget-declaration-expected-cost" type="number" step="any" required>
     </label>
     <p id="budget-declaration-status" class="budget-declaration-status" role="status" aria-live="polite" hidden></p>
     <div class="actions">
       <button id="budget-declaration-cancel" class="ghost" type="button">Cancel</button>
-      <button id="budget-declaration-save" class="primary" type="submit" disabled>Save declaration</button>
+      <button id="budget-declaration-save" class="primary" type="submit" disabled>
+        <span id="budget-declaration-save-spinner" class="budget-declaration-save-spinner" aria-hidden="true" hidden></span>
+        <span id="budget-declaration-save-label">Save declaration</span>
+      </button>
     </div>
   </form>
 </dialog>

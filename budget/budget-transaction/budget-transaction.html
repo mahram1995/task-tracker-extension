@@ -1,6 +1,87 @@
-<main class="budget-placeholder budget-transaction-page">
-  <div class="report-head">
-    <h2>Budget Transaction</h2>
-    <p>This budget section is ready for its workflow to be defined.</p>
+<main class="budget-transaction-page">
+  <div class="budget-transaction-heading">
+    <div class="report-head">
+      <h2>Budget Transaction</h2>
+      <div class="budget-transaction-subheading">
+        <p>Record transactions against declared budget items.</p>
+        <p id="budget-transaction-page-status" class="budget-transaction-page-status" role="status" aria-live="polite" hidden></p>
+      </div>
+    </div>
+    <div class="budget-transaction-actions">
+      <button id="budget-transaction-new" class="primary" type="button">Add New</button>
+      <button id="budget-transaction-back" class="primary" type="button">Back</button>
+    </div>
   </div>
+  <div class="budget-transaction-filters" role="group" aria-label="Filter budget transactions">
+    <label for="budget-transaction-month">Budget month
+      <select id="budget-transaction-month" aria-label="Filter by budget month"></select>
+    </label>
+  </div>
+  <section class="panel budget-transaction-list-panel" aria-label="Budget transactions">
+    <div class="budget-transaction-table-wrap">
+      <table id="budget-transactions-table">
+        <thead>
+          <tr>
+            <th>Transaction date</th>
+            <th>Description</th>
+            <th>Budget item</th>
+            <th>Category</th>
+            <th>Amount</th>
+            <th>Debit GL</th>
+            <th>Credit GL</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="budget-transactions-empty" class="budget-transaction-empty" hidden>No budget transactions for this month.</p>
+    </div>
+  </section>
 </main>
+<dialog id="budget-transaction-dialog" aria-labelledby="budget-transaction-form-title">
+  <form id="budget-transaction-form" class="budget-transaction-form" novalidate>
+    <h2 id="budget-transaction-form-title">New budget transaction</h2>
+    <label for="budget-transaction-form-month">Budget month
+      <select id="budget-transaction-form-month" required></select>
+    </label>
+    <div class="budget-transaction-item-field">
+      <label for="budget-transaction-item-trigger">Budget item declaration</label>
+      <div id="budget-transaction-item-picker" class="budget-transaction-item-picker">
+        <button id="budget-transaction-item-trigger" class="budget-transaction-item-trigger" type="button"
+          aria-haspopup="listbox" aria-expanded="false" aria-controls="budget-transaction-item-results">
+          Select a declared budget item
+        </button>
+        <div id="budget-transaction-item-popup" class="budget-transaction-item-popup" hidden>
+          <input id="budget-transaction-item-search" type="search" placeholder="Search budget items by name"
+            aria-label="Search budget items by name" autocomplete="off">
+          <div id="budget-transaction-item-results" class="budget-transaction-item-results"
+            role="listbox" aria-label="Declared budget items"></div>
+        </div>
+        <select id="budget-transaction-item" class="budget-transaction-item-value" aria-hidden="true" tabindex="-1"></select>
+      </div>
+    </div>
+    <label for="budget-transaction-category">Category
+      <input id="budget-transaction-category" type="text" readonly>
+    </label>
+    <label for="budget-transaction-date">Transaction date
+      <input id="budget-transaction-date" type="date" required>
+    </label>
+    <label for="budget-transaction-description">Description
+      <input id="budget-transaction-description" type="text" maxlength="500" required>
+    </label>
+    <label for="budget-transaction-amount">Amount
+      <input id="budget-transaction-amount" type="number" min="0.01" step="any" required>
+    </label>
+    <label for="budget-transaction-gl">GL account
+      <select id="budget-transaction-gl" required></select>
+    </label>
+    <p id="budget-transaction-form-status" class="budget-transaction-form-status" role="status" aria-live="polite" hidden></p>
+    <div class="actions">
+      <button id="budget-transaction-cancel" class="ghost" type="button">Cancel</button>
+      <button id="budget-transaction-save" class="primary" type="submit" disabled>
+        <span id="budget-transaction-save-spinner" class="budget-transaction-save-spinner" aria-hidden="true" hidden></span>
+        <span id="budget-transaction-save-label">Save transaction</span>
+      </button>
+    </div>
+  </form>
+</dialog>
