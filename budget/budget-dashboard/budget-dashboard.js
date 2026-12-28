@@ -1,15 +1,21 @@
 "use strict";
 
 const {
-  $, loadBudgetDeclarations, getBudgetDeclarations, isGoogleSheetsReady, toast,
+  $, loadBudgetDeclarations, getBudgetDeclarations, loadBudgetTransactions,
+  getBudgetTransactions, loadBudgetGLAccounts, getBudgetGLAccounts,
+  isGoogleSheetsReady, toast,
 } = TaskTracker;
 const yearSelect = $("budget-summary-year");
 const monthSelect = $("budget-summary-month");
 const rows = $("budget-summary-rows");
 const debitItemRows = $("budget-debit-item-rows");
 const creditItemRows = $("budget-credit-item-rows");
+const glTransactionRows = $("budget-gl-transaction-summary-rows");
+const glTransactionTotal = $("budget-gl-transaction-summary-total");
 const syncButton = $("budget-dashboard-sync");
 let declarations = [];
+let transactions = [];
+let glAccounts = [];
 let loadingPromise = null;
 
 const months = [
@@ -23,6 +29,13 @@ const categories = {
   income: "Income",
   ownersequity: "Owners Equity",
 };
+const GL_SUMMARY_ACCOUNTS = [
+  { glCode: 10101001, glName: "Cash on hand" },
+  { glCode: 10101002, glName: "AIBL - 0021130142166" },
+  { glCode: 10101003, glName: "Bikash - 01710279904" },
+  { glCode: 10101004, glName: "Bikash - 01303634515" },
+  { glCode: 10101005, glName: "Nagod - 01303634515" },
+];
 
 function normalizeCategory(value) {
   return String(value || "").trim().toLocaleLowerCase().replace(/[^a-z]/g, "");
@@ -87,6 +100,53 @@ function renderItemTable(target, includedCategories, budgetTotal, actualTotal) {
     : '<tr><td class="empty-item-row" colspan="9">No budget items for this period.</td></tr>';
 }
 
+function renderGLTransactionSummary(year, month) {
+  const budgetMonth = `${String(month).padStart(2, "0")}-${year}`;
+  const accountTotals = new Map(GL_SUMMARY_ACCOUNTS.map(({ glCode, glName }) => {
+    const account = glAccounts.find((item) => item.accountNumber === glCode);
+    return [String(glCode), {
+      glCode,
+      glName: account ? account.accountName : glName,
+      debit: 0,
+      credit: 0,
+    }];
+  }));
+  transactions.filter((transaction) => transaction.budgetMonth === budgetMonth)
+    .forEach((transaction) => {
+      const debitCode = Number(transaction.debitGl);
+      const creditCode = Number(transaction.creditGl);
+      const amount = amountValue(transaction.amount);
+      [
+        [debitCode, "debit"],
+        [creditCode, "credit"],
+      ].forEach(([code, side]) => {
+        if (!Number.isSafeInteger(code) || code < 1) return;
+        const total = accountTotals.get(String(code));
+        if (!total) return;
+        total[side] += amount;
+      });
+    });
+
+  const accounts = [...accountTotals.values()];
+  const totalDebit = accounts.reduce((total, account) => total + account.debit, 0);
+  const totalCredit = accounts.reduce((total, account) => total + account.credit, 0);
+  glTransactionRows.innerHTML = accounts.length
+    ? accounts.map((account) => `<tr>
+        <td>${TaskTracker.esc(account.glCode.toLocaleString("en-US"))}</td>
+        <td class="gl-account-name">${TaskTracker.esc(account.glName)}</td>
+        <td>${TaskTracker.esc(formatAmount(account.debit))}</td>
+        <td>${TaskTracker.esc(formatAmount(account.credit))}</td>
+        <td>${TaskTracker.esc(formatAmount(account.debit - account.credit))}</td>
+      </tr>`).join("")
+    : '<tr><td class="empty-gl-transaction-row" colspan="5">No budget transactions for this period.</td></tr>';
+  glTransactionTotal.innerHTML = `<tr>
+    <th scope="row" colspan="2">Total</th>
+    <td>${TaskTracker.esc(formatAmount(totalDebit))}</td>
+    <td>${TaskTracker.esc(formatAmount(totalCredit))}</td>
+    <td>${TaskTracker.esc(formatAmount(totalDebit - totalCredit))}</td>
+  </tr>`;
+}
+
 function renderSummary() {
   const year = Number(yearSelect.value);
   const month = Number(monthSelect.value);
@@ -146,6 +206,7 @@ function renderSummary() {
 
   $("budget-balance-value").textContent = formatAmount(actualCredit - actualDebit);
   $("budget-planned-balance").textContent = formatAmount(plannedCredit - plannedDebit);
+  renderGLTransactionSummary(year, month);
   renderItemTable(debitItemRows, ["expense", "asset"], plannedDebit, actualDebit);
   renderItemTable(creditItemRows, ["liability", "income", "ownersequity"], plannedCredit, actualCredit);
 }
@@ -167,19 +228,35 @@ function populatePeriodOptions() {
 async function loadSummaryData() {
   if (loadingPromise) return loadingPromise;
   loadingPromise = (async () => {
+    let loaded = true;
     try {
       declarations = await loadBudgetDeclarations();
-      renderSummary();
-      return true;
     } catch (error) {
       console.error("Could not load budget declarations:", error);
       declarations = getBudgetDeclarations().filter((declaration) =>
         declaration.year === Number(yearSelect.value) &&
         declaration.month === Number(monthSelect.value));
-      renderSummary();
       toast(`Could not load budget declarations: ${error.message}`);
-      return false;
+      loaded = false;
     }
+    try {
+      transactions = await loadBudgetTransactions();
+    } catch (error) {
+      console.error("Could not load budget transactions:", error);
+      transactions = getBudgetTransactions();
+      toast(`Could not load budget transactions: ${error.message}`);
+      loaded = false;
+    }
+    try {
+      glAccounts = await loadBudgetGLAccounts();
+    } catch (error) {
+      console.error("Could not load budget GL accounts:", error);
+      glAccounts = getBudgetGLAccounts();
+      toast(`Could not load budget GL accounts: ${error.message}`);
+      loaded = false;
+    }
+    renderSummary();
+    return loaded;
   })();
   try {
     return await loadingPromise;
@@ -208,6 +285,14 @@ syncButton.addEventListener("click", async () => {
 });
 document.addEventListener("tracker:budget-declarations-changed", (event) => {
   declarations = event.detail.declarations;
+  renderSummary();
+});
+document.addEventListener("tracker:budget-transactions-changed", (event) => {
+  transactions = event.detail.transactions;
+  renderSummary();
+});
+document.addEventListener("tracker:budget-gl-changed", (event) => {
+  glAccounts = event.detail.accounts;
   renderSummary();
 });
 document.addEventListener("tracker:route-change", (event) => {

@@ -29,6 +29,11 @@ window.TaskTracker = (() => {
     "budgetId", "budgetMonth", "itemCode", "glNumber", "itemName",
     "category", "expectedCost", "actualCost", "year", "month",
   ];
+  const BUDGET_TRANSACTION_SHEET_NAME = "budget_transaction";
+  const BUDGET_TRANSACTION_HEADERS = [
+    "budgetMonth", "itemCode", "txnDate", "itemName", "description", "amount",
+    "category", "creditGl", "debitGl", "budgetId", "createDate", "year", "month",
+  ];
   const EXPENSE_HEADERS = [
     "Date", "Breakfast", "Lunch", "Conveyance", "Dinner", "Night Allowance",
     "Details", "IsBilled", "Payment Status", "Is Replacement Leave", "Client",
@@ -88,6 +93,7 @@ window.TaskTracker = (() => {
   let budgetGLAccounts = [];
   let budgetItems = [];
   let budgetDeclarations = [];
+  let budgetTransactions = [];
   let deletedBudgetGLAccountIds = new Set();
   let deletedBudgetDeclarationIds = new Set();
   let googleSheetId = "";
@@ -96,6 +102,8 @@ window.TaskTracker = (() => {
   let budgetGLSheetReadyId = "";
   let budgetItemSheetReadyId = "";
   let budgetDeclarationSheetReadyId = "";
+  let budgetTransactionSheetReadyId = "";
+  let budgetTransactionMutationInProgress = false;
   let sheetRowCount = 0;
   let deletedTaskIds = new Set();
   let sheetsReady = false;
@@ -530,6 +538,13 @@ window.TaskTracker = (() => {
       }
       return JSON.parse(localStorage.getItem("budgetDeclarations") || "[]");
     },
+    async getBudgetTransactions() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("budgetTransactions");
+        return Array.isArray(data.budgetTransactions) ? data.budgetTransactions : [];
+      }
+      return JSON.parse(localStorage.getItem("budgetTransactions") || "[]");
+    },
     async getDeletedBudgetGLAccountIds() {
       if (hasChrome) {
         const data = await chrome.storage.local.get("deletedBudgetGLAccountIds");
@@ -590,6 +605,10 @@ window.TaskTracker = (() => {
     async setBudgetDeclarations(list) {
       if (hasChrome) await chrome.storage.local.set({ budgetDeclarations: list });
       else localStorage.setItem("budgetDeclarations", JSON.stringify(list));
+    },
+    async setBudgetTransactions(list) {
+      if (hasChrome) await chrome.storage.local.set({ budgetTransactions: list });
+      else localStorage.setItem("budgetTransactions", JSON.stringify(list));
     },
     async setDeletedBudgetGLAccountIds(list) {
       if (hasChrome) await chrome.storage.local.set({ deletedBudgetGLAccountIds: list });
@@ -1765,6 +1784,230 @@ window.TaskTracker = (() => {
     budgetDeclarationSheetReadyId = sheetId;
   }
 
+  function sheetColumnName(columnNumber) {
+    let name = "";
+    let number = columnNumber;
+    while (number > 0) {
+      const remainder = (number - 1) % 26;
+      name = String.fromCharCode(65 + remainder) + name;
+      number = Math.floor((number - 1) / 26);
+    }
+    return name;
+  }
+
+  async function ensureBudgetTransactionSheet(sheetId) {
+    if (budgetTransactionSheetReadyId === sheetId) return;
+    let titles = await sheetTitles(sheetId);
+    if (!titles.includes(BUDGET_TRANSACTION_SHEET_NAME)) {
+      try {
+        await sheetsApiRequest(sheetId, ":batchUpdate", {
+          method: "POST",
+          body: JSON.stringify({
+            requests: [{ addSheet: { properties: { title: BUDGET_TRANSACTION_SHEET_NAME } } }],
+          }),
+        });
+      } catch (error) {
+        titles = await sheetTitles(sheetId);
+        if (!titles.includes(BUDGET_TRANSACTION_SHEET_NAME)) throw error;
+      }
+    }
+    budgetTransactionSheetReadyId = sheetId;
+  }
+
+  function normalizeTransactionDate(value) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      const date = new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86400000);
+      return date.toISOString().slice(0, 10);
+    }
+    const text = String(value ?? "").trim();
+    const isoDate = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(text);
+    if (isoDate) {
+      const normalized = `${isoDate[1]}-${String(Number(isoDate[2])).padStart(2, "0")}-${String(Number(isoDate[3])).padStart(2, "0")}`;
+      const date = new Date(`${normalized}T00:00:00Z`);
+      return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== normalized ? "" : normalized;
+    }
+    const usDate = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+    if (usDate) {
+      return normalizeTransactionDate(`${usDate[3]}-${usDate[1]}-${usDate[2]}`);
+    }
+    const parsedDate = new Date(text);
+    return Number.isNaN(parsedDate.getTime()) ? "" : parsedDate.toISOString().slice(0, 10);
+  }
+
+  function transactionDateSerial(value) {
+    const date = normalizeTransactionDate(value);
+    if (!date) throw new Error("Enter a valid transaction date.");
+    const [year, month, day] = date.split("-").map(Number);
+    return (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86400000;
+  }
+
+  function transactionMonthParts(value) {
+    const text = String(value ?? "").trim();
+    const monthYear = /^(\d{1,2})-(\d{4})$/.exec(text);
+    const yearMonth = /^(\d{4})-(\d{1,2})$/.exec(text);
+    const month = monthYear ? Number(monthYear[1]) : yearMonth ? Number(yearMonth[2]) : NaN;
+    const year = monthYear ? Number(monthYear[2]) : yearMonth ? Number(yearMonth[1]) : NaN;
+    if (!Number.isSafeInteger(year) || year < 2023 ||
+        !Number.isSafeInteger(month) || month < 1 || month > 12) return null;
+    return { month, year, budgetMonth: `${String(month).padStart(2, "0")}-${year}` };
+  }
+
+  async function readSheetBudgetTransactions(sheetId) {
+    const result = await sheetsRequest(
+      sheetId,
+      `'${BUDGET_TRANSACTION_SHEET_NAME}'!A:Z`,
+      { method: "GET", querySuffix: "?valueRenderOption=UNFORMATTED_VALUE" }
+    );
+    const values = result.values || [];
+    if (!values.length) {
+      await sheetsRequest(
+        sheetId,
+        `'${BUDGET_TRANSACTION_SHEET_NAME}'!A1:${sheetColumnName(BUDGET_TRANSACTION_HEADERS.length)}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ majorDimension: "ROWS", values: [BUDGET_TRANSACTION_HEADERS] }),
+        }
+      );
+      return { transactions: [], rowCount: 1, headers: BUDGET_TRANSACTION_HEADERS };
+    }
+
+    const headers = values[0].map((cell) => String(cell).trim());
+    const normalizeHeader = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    const expectedHeaders = BUDGET_TRANSACTION_HEADERS.map(normalizeHeader);
+    if (headers.length !== expectedHeaders.length ||
+        headers.some((header, index) => normalizeHeader(header) !== expectedHeaders[index])) {
+      throw new Error(
+        `${BUDGET_TRANSACTION_SHEET_NAME} must use these columns in order: ${BUDGET_TRANSACTION_HEADERS.join(", ")}.`
+      );
+    }
+    const columns = {};
+    BUDGET_TRANSACTION_HEADERS.forEach((field) => {
+      const matches = headers
+        .map((header, index) => ({ header, index }))
+        .filter(({ header }) => normalizeHeader(header) === normalizeHeader(field));
+      if (matches.length > 1) {
+        throw new Error(`${BUDGET_TRANSACTION_SHEET_NAME} has duplicate "${field}" columns in row 1.`);
+      }
+      if (matches.length === 1) columns[field] = matches[0].index;
+    });
+    const missingHeaders = BUDGET_TRANSACTION_HEADERS.filter((field) => columns[field] == null);
+    if (missingHeaders.length) {
+      throw new Error(
+        `${BUDGET_TRANSACTION_SHEET_NAME} is missing required columns in row 1: ${missingHeaders.join(", ")}. ` +
+        `Found: ${headers.filter(Boolean).join(", ") || "(none)"}.`
+      );
+    }
+
+    const rows = values.slice(1)
+      .map((row, index) => ({ row, rowNumber: index + 2 }))
+      .filter(({ row }) => row.some((cell) => String(cell ?? "").trim() !== ""));
+    const transactions = rows.map(({ row, rowNumber }) => {
+      const cell = (field) => row[columns[field]];
+      const monthParts = transactionMonthParts(cell("budgetMonth"));
+      const budgetId = parseBudgetGLInteger(cell("budgetId"));
+      const itemCode = parseBudgetGLInteger(cell("itemCode"));
+      const amount = parseBudgetAmount(cell("amount"));
+      const creditGl = parseBudgetGLInteger(cell("creditGl"));
+      const debitGl = parseBudgetGLInteger(cell("debitGl"));
+      const txnDate = normalizeTransactionDate(cell("txnDate"));
+      const transaction = {
+        transactionId: rowNumber,
+        budgetMonth: monthParts ? monthParts.budgetMonth : String(cell("budgetMonth") ?? "").trim(),
+        itemCode,
+        txnDate,
+        txnDateValue: cell("txnDate"),
+        itemName: String(cell("itemName") ?? "").trim(),
+        description: String(cell("description") ?? "").trim(),
+        amount,
+        category: String(cell("category") ?? "").trim(),
+        creditGl,
+        debitGl,
+        budgetId,
+        createDate: String(cell("createDate") ?? "").trim(),
+        year: monthParts ? monthParts.year : parseBudgetGLInteger(cell("year")),
+        month: monthParts ? monthParts.month : parseBudgetGLInteger(cell("month")),
+        synced: true,
+      };
+      if (!monthParts || !Number.isSafeInteger(budgetId) || budgetId < 1 ||
+          !Number.isSafeInteger(itemCode) || itemCode < 1 ||
+          !Number.isFinite(amount) || amount <= 0 ||
+          !Number.isSafeInteger(creditGl) || creditGl < 1 ||
+          !Number.isSafeInteger(debitGl) || debitGl < 1 ||
+          !txnDate || !transaction.itemName || !transaction.category) {
+        throw new Error(`The budget transaction on row ${rowNumber} contains invalid or missing data.`);
+      }
+      return transaction;
+    });
+    return { transactions, rowCount: values.length, headers };
+  }
+
+  function transactionSignature(transaction) {
+    return JSON.stringify(BUDGET_TRANSACTION_HEADERS.map((field) => {
+      if (field === "txnDate") return normalizeTransactionDate(transaction[field]);
+      if (["amount"].includes(field)) return Number(transaction[field]);
+      if (["itemCode", "creditGl", "debitGl", "budgetId", "year", "month"].includes(field)) {
+        return Number(transaction[field]);
+      }
+      return String(transaction[field] ?? "").trim();
+    }));
+  }
+
+  function buildBudgetTransactionValues(transactions, headers, minimumRowCount) {
+    const normalizedHeaders = headers.map((header) => String(header).replace(/[^a-z0-9]/gi, "").toLowerCase());
+    const values = [
+      headers,
+      ...transactions.map((transaction) => headers.map((header, index) => {
+        const field = normalizedHeaders[index];
+        switch (field) {
+          case "budgetmonth": return transaction.budgetMonth;
+          case "itemcode": return transaction.itemCode;
+          case "txndate": return transaction.txnDateValue ?? transaction.txnDate;
+          case "itemname": return transaction.itemName;
+          case "description": return transaction.description;
+          case "amount": return transaction.amount;
+          case "category": return transaction.category;
+          case "creditgl": return transaction.creditGl;
+          case "debitgl": return transaction.debitGl;
+          case "budgetid": return transaction.budgetId;
+          case "createdate": return transaction.createDate;
+          case "year": return transaction.year;
+          case "month": return transaction.month;
+          default: return "";
+        }
+      })),
+    ];
+    while (values.length < minimumRowCount) values.push(Array(headers.length).fill(""));
+    return values;
+  }
+
+  function buildBudgetDeclarationValues(declarations, sheetHeaders, minimumRowCount) {
+    const headers = [...sheetHeaders];
+    const normalizeHeader = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    if (!headers.some((name) => normalizeHeader(name) === "month")) headers.push("month");
+    const values = [
+      headers,
+      ...declarations.map((declaration) => headers.map((name) => {
+        switch (normalizeHeader(name)) {
+          case "budgetid": return declaration.budgetId;
+          case "budgetmonth": return declaration.budgetMonth;
+          case "itemcode": return declaration.itemCode;
+          case "itemname": return declaration.itemName;
+          case "glnumber": return declaration.glNumber ?? "";
+          case "category":
+          case "itemcategory": return declaration.category;
+          case "expectedcost":
+          case "expectedcode": return declaration.expectedCost;
+          case "actualcost": return declaration.actualCost ?? "";
+          case "year": return declaration.year;
+          case "month": return declaration.month;
+          default: return "";
+        }
+      })),
+    ];
+    while (values.length < minimumRowCount) values.push(Array(headers.length).fill(""));
+    return values;
+  }
+
   function validateBudgetDeclarations(declarations) {
     const ids = new Set();
     declarations.forEach((declaration) => {
@@ -1905,33 +2148,8 @@ window.TaskTracker = (() => {
   }
 
   async function writeSheetBudgetDeclarations(sheetId, declarations, existingRowCount, sheetHeaders) {
-    const headers = [...sheetHeaders];
-    const normalizeHeader = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
-    if (!headers.some((name) => normalizeHeader(name) === "month")) headers.push("month");
-    const values = [
-      headers,
-      ...declarations.map((declaration) => headers.map((name) => {
-        switch (normalizeHeader(name)) {
-          case "budgetid": return declaration.budgetId;
-          case "budgetmonth": return declaration.budgetMonth;
-          case "itemcode": return declaration.itemCode;
-          case "itemname": return declaration.itemName;
-          case "glnumber": return declaration.glNumber ?? "";
-          case "category":
-          case "itemcategory": return declaration.category;
-          case "expectedcost":
-          case "expectedcode": return declaration.expectedCost;
-          case "actualcost": return declaration.actualCost ?? "";
-          case "year": return declaration.year;
-          case "month": return declaration.month;
-          default: return "";
-        }
-      })),
-    ];
-    while (values.length < existingRowCount) {
-      values.push(Array(headers.length).fill(""));
-    }
-    const endColumn = String.fromCharCode(64 + headers.length);
+    const values = buildBudgetDeclarationValues(declarations, sheetHeaders, existingRowCount);
+    const endColumn = sheetColumnName(values[0].length);
     await sheetsRequest(sheetId, `'${BUDGET_DECLARATION_SHEET_NAME}'!A1:${endColumn}`, {
       method: "PUT",
       body: JSON.stringify({ majorDimension: "ROWS", values }),
@@ -2026,6 +2244,247 @@ window.TaskTracker = (() => {
     validateBudgetDeclarations(budgetDeclarations);
     if (googleSheetId && sheetsReady) return syncBudgetDeclarations();
     return getBudgetDeclarations();
+  }
+
+  function getBudgetTransactions() {
+    return budgetTransactions.map((transaction) => ({ ...transaction }));
+  }
+
+  function notifyBudgetTransactions() {
+    document.dispatchEvent(new CustomEvent("tracker:budget-transactions-changed", {
+      detail: { transactions: getBudgetTransactions() },
+    }));
+  }
+
+  async function loadBudgetTransactions() {
+    budgetTransactions = await store.getBudgetTransactions();
+    if (!googleSheetId || !sheetsReady) return getBudgetTransactions();
+    await ensureBudgetTransactionSheet(googleSheetId);
+    const sheet = await readSheetBudgetTransactions(googleSheetId);
+    budgetTransactions = sheet.transactions;
+    await store.setBudgetTransactions(budgetTransactions);
+    notifyBudgetTransactions();
+    return getBudgetTransactions();
+  }
+
+  function validateTransactionDate(value) {
+    const normalized = normalizeTransactionDate(value);
+    if (!normalized || normalized !== String(value ?? "").trim()) {
+      throw new Error("Enter a valid transaction date.");
+    }
+    return normalized;
+  }
+
+  function budgetTransactionGLAccounts(category) {
+    const categoryKey = String(category || "").toLowerCase().replace(/[^a-z]/g, "");
+    const glCategory = categoryKey === "asset" ? "Owners Equity" : "Asset";
+    return budgetItemGLAccounts(glCategory);
+  }
+
+  function transactionFromInput(input, declaration, existingTransaction) {
+    const monthParts = transactionMonthParts(input.budgetMonth);
+    if (!monthParts || monthParts.budgetMonth !== String(input.budgetMonth || "")) {
+      throw new Error("Select a valid budget month.");
+    }
+    if (declaration.budgetMonth !== monthParts.budgetMonth) {
+      throw new Error("Select a budget item declared for the selected budget month.");
+    }
+    const txnDate = validateTransactionDate(input.txnDate);
+    const description = String(input.description ?? "").trim();
+    if (!description) throw new Error("Enter a transaction description.");
+    const amountText = String(input.amount ?? "").trim();
+    const amount = amountText === "" ? NaN : Number(amountText);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error("Enter an amount greater than zero.");
+    }
+    const categoryKey = String(declaration.category || "").toLowerCase().replace(/[^a-z]/g, "");
+    if (!["asset", "liability", "expense", "income", "ownersequity"].includes(categoryKey)) {
+      throw new Error("The selected budget declaration has an unsupported category.");
+    }
+    const selectedGLNumber = parseBudgetGLInteger(input.glNumber);
+    const glAccounts = budgetTransactionGLAccounts(declaration.category);
+    const selectedAccount = glAccounts.find((account) => account.accountNumber === selectedGLNumber);
+    if (!selectedAccount) throw new Error("Select a valid GL account for this budget item category.");
+    const itemGLNumber = Number(declaration.glNumber);
+    if (!Number.isSafeInteger(itemGLNumber) || itemGLNumber < 1) {
+      throw new Error("The selected budget declaration does not have a valid budget GL number.");
+    }
+    const isDebitCategory = categoryKey === "asset" || categoryKey === "expense";
+    return {
+      transactionId: existingTransaction ? existingTransaction.transactionId : null,
+      budgetMonth: monthParts.budgetMonth,
+      itemCode: declaration.itemCode,
+      txnDate,
+      itemName: declaration.itemName,
+      description,
+      amount,
+      category: declaration.category,
+      creditGl: isDebitCategory ? selectedGLNumber : itemGLNumber,
+      debitGl: isDebitCategory ? itemGLNumber : selectedGLNumber,
+      txnDateValue: existingTransaction && typeof existingTransaction.txnDateValue === "number"
+        ? transactionDateSerial(txnDate)
+        : existingTransaction ? txnDate : null,
+      budgetId: declaration.budgetId,
+      createDate: existingTransaction ? existingTransaction.createDate : new Date().toISOString(),
+      year: monthParts.year,
+      month: monthParts.month,
+      synced: true,
+    };
+  }
+
+  function reconcileDeclarationActualCosts(declarations, transactions, affectedBudgetIds) {
+    const actualByBudgetId = new Map();
+    transactions.forEach((transaction) => {
+      const actualCost = (actualByBudgetId.get(transaction.budgetId) || 0) + transaction.amount;
+      if (!Number.isFinite(actualCost) || actualCost < 0) {
+        throw new Error(`Budget transactions for declaration ${transaction.budgetId} have an invalid total.`);
+      }
+      actualByBudgetId.set(transaction.budgetId, actualCost);
+    });
+    const updatedDeclarations = declarations.map((declaration) => {
+      if (!affectedBudgetIds.has(declaration.budgetId)) return declaration;
+      const actualCost = actualByBudgetId.get(declaration.budgetId) || 0;
+      return { ...declaration, actualCost, synced: true, isNew: false };
+    });
+    affectedBudgetIds.forEach((budgetId) => {
+      if (!updatedDeclarations.some((declaration) => declaration.budgetId === budgetId)) {
+        throw new Error(`Budget declaration ${budgetId} could not be found to update its actual cost.`);
+      }
+    });
+    return updatedDeclarations;
+  }
+
+  async function mutateBudgetTransaction(action, input) {
+    if (budgetTransactionMutationInProgress) {
+      throw new Error("Another budget transaction change is already in progress. Try again when it finishes.");
+    }
+    if (!googleSheetId || !sheetsReady) {
+      throw new Error("Connect to Google Sheets before adding, editing, or deleting a budget transaction.");
+    }
+    budgetTransactionMutationInProgress = true;
+    try {
+      await loadBudgetGLAccounts();
+      await Promise.all([
+        ensureBudgetTransactionSheet(googleSheetId),
+        ensureBudgetDeclarationSheet(googleSheetId),
+      ]);
+      const [transactionSheet, declarationSheet] = await Promise.all([
+        readSheetBudgetTransactions(googleSheetId),
+        readSheetBudgetDeclarations(googleSheetId),
+      ]);
+      if (!declarationSheet.headers.some((header) =>
+        String(header).replace(/[^a-z0-9]/gi, "").toLowerCase() === "actualcost")) {
+        throw new Error("The budget sheet is missing the actualCost column required to update transaction totals.");
+      }
+      const transactions = transactionSheet.transactions.slice();
+      const declarations = declarationSheet.declarations.slice();
+      const editing = action !== "create";
+      const transactionId = editing ? Number(input.transactionId) : null;
+      const transactionIndex = editing
+        ? transactions.findIndex((transaction) => transaction.transactionId === transactionId)
+        : -1;
+      if (editing && transactionIndex < 0) {
+        throw new Error("This budget transaction could not be found. Reload the page and try again.");
+      }
+      const existingTransaction = editing ? transactions[transactionIndex] : null;
+      if (editing && (!input.expectedTransaction ||
+          transactionSignature(existingTransaction) !== transactionSignature(input.expectedTransaction))) {
+        throw new Error("This budget transaction changed in Google Sheets. Reload the page before editing it.");
+      }
+
+      let updatedTransaction = null;
+      let nextTransactions = transactions;
+      const affectedBudgetIds = new Set();
+
+      if (action === "delete") {
+        affectedBudgetIds.add(existingTransaction.budgetId);
+        nextTransactions = transactions.filter((_, index) => index !== transactionIndex);
+      } else {
+        const budgetId = Number(input.budgetId);
+        const monthParts = transactionMonthParts(input.budgetMonth);
+        const declaration = declarations.find((item) =>
+          item.budgetId === budgetId && monthParts &&
+          item.budgetMonth === monthParts.budgetMonth);
+        if (!declaration) {
+          throw new Error("Select a valid budget declaration for the selected budget month.");
+        }
+        updatedTransaction = transactionFromInput(input, declaration, existingTransaction);
+        if (!existingTransaction) {
+          updatedTransaction.txnDateValue = transactionSheet.transactions[0] &&
+            typeof transactionSheet.transactions[0].txnDateValue === "number"
+            ? transactionDateSerial(updatedTransaction.txnDate)
+            : updatedTransaction.txnDate;
+        }
+        if (existingTransaction) affectedBudgetIds.add(existingTransaction.budgetId);
+        affectedBudgetIds.add(updatedTransaction.budgetId);
+        nextTransactions = existingTransaction
+          ? transactions.map((transaction, index) =>
+            index === transactionIndex ? updatedTransaction : transaction)
+          : [...transactions, updatedTransaction];
+      }
+
+      const nextDeclarations = reconcileDeclarationActualCosts(
+        declarations, nextTransactions, affectedBudgetIds
+      );
+      const transactionValues = buildBudgetTransactionValues(
+        nextTransactions,
+        transactionSheet.headers,
+        Math.max(transactionSheet.rowCount, nextTransactions.length + 1)
+      );
+      const declarationValues = buildBudgetDeclarationValues(
+        nextDeclarations,
+        declarationSheet.headers,
+        declarationSheet.rowCount
+      );
+      const transactionRange = `'${BUDGET_TRANSACTION_SHEET_NAME}'!A1:${sheetColumnName(transactionValues[0].length)}${transactionValues.length}`;
+      const declarationRange = `'${BUDGET_DECLARATION_SHEET_NAME}'!A1:${sheetColumnName(declarationValues[0].length)}${declarationValues.length}`;
+      await sheetsApiRequest(googleSheetId, "/values:batchUpdate", {
+        method: "POST",
+        body: JSON.stringify({
+          valueInputOption: "RAW",
+          data: [
+            { range: transactionRange, majorDimension: "ROWS", values: transactionValues },
+            { range: declarationRange, majorDimension: "ROWS", values: declarationValues },
+          ],
+        }),
+      });
+
+      budgetTransactions = nextTransactions.map((transaction, index) => ({
+        ...transaction,
+        transactionId: index + 2,
+        synced: true,
+      }));
+      budgetDeclarations = nextDeclarations;
+      let cacheError = null;
+      try {
+        await Promise.all([
+          store.setBudgetTransactions(budgetTransactions),
+          store.setBudgetDeclarations(budgetDeclarations),
+        ]);
+      } catch (error) {
+        cacheError = error.message;
+      }
+      notifyBudgetTransactions();
+      notifyBudgetDeclarations();
+      if (action === "delete") return { deleted: true, cacheError };
+      return {
+        transaction: budgetTransactions.find((transaction) =>
+          transaction.transactionId === (existingTransaction
+            ? transactionIndex + 2
+            : budgetTransactions.length + 1)),
+        cacheError,
+      };
+    } finally {
+      budgetTransactionMutationInProgress = false;
+    }
+  }
+
+  function saveBudgetTransaction(input) {
+    return mutateBudgetTransaction(input.transactionId == null ? "create" : "edit", input);
+  }
+
+  function deleteBudgetTransaction(input) {
+    return mutateBudgetTransaction("delete", input);
   }
 
   function previewBudgetDeclarationId() {
@@ -2453,6 +2912,7 @@ window.TaskTracker = (() => {
     taskNotes = await store.getTaskNotes();
     expenseEntries = await store.getExpenseEntries();
     budgetGLAccounts = await store.getBudgetGLAccounts();
+    budgetTransactions = await store.getBudgetTransactions();
     deletedBudgetGLAccountIds = new Set(await store.getDeletedBudgetGLAccountIds());
     deletedBudgetDeclarationIds = new Set(await store.getDeletedBudgetDeclarationIds());
     googleSheetId = await store.getSheetId();
@@ -2489,6 +2949,12 @@ window.TaskTracker = (() => {
               ? changes.budgetDeclarations.newValue
               : [];
             notifyBudgetDeclarations();
+          }
+          if (changes.budgetTransactions) {
+            budgetTransactions = Array.isArray(changes.budgetTransactions.newValue)
+              ? changes.budgetTransactions.newValue
+              : [];
+            notifyBudgetTransactions();
           }
         }
       });
@@ -2550,6 +3016,7 @@ window.TaskTracker = (() => {
     previewBudgetItemCode, saveBudgetItem,
     loadBudgetDeclarations, getBudgetDeclarations,
     previewBudgetDeclarationId, saveBudgetDeclaration, deleteBudgetDeclaration,
+    loadBudgetTransactions, getBudgetTransactions, saveBudgetTransaction, deleteBudgetTransaction,
     setLockEnabled, isLockEnabled: () => lockEnabled,
     changeLockPassword, updatePasswordHint,
     getPasswordHint: () => lockConfig && lockConfig.hint || "",
