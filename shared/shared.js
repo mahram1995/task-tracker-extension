@@ -2066,10 +2066,11 @@ window.TaskTracker = (() => {
     const month = Number(monthMatch[1]);
     const year = Number(monthMatch[2]);
     const now = new Date();
-    const isFutureMonth = year > now.getFullYear() ||
-      (year === now.getFullYear() && month > now.getMonth() + 1);
-    if (year < 2023 || month < 1 || month > 12 || isFutureMonth) {
-      throw new Error("Choose a budget month from January 2023 through the current month.");
+    const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const selectedMonth = new Date(year, month - 1, 1);
+    const isBeyondNextMonth = selectedMonth > nextMonth;
+    if (year < 2023 || month < 1 || month > 12 || isBeyondNextMonth) {
+      throw new Error("Choose a budget month from January 2023 through next month.");
     }
     const expectedCostText = String(input.expectedCost ?? "").trim();
     const expectedCost = expectedCostText === "" ? NaN : Number(expectedCostText);

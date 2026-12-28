@@ -21,6 +21,8 @@ const expectedCostInput = $("budget-declaration-expected-cost");
 const form = $("budget-declaration-form");
 const dialog = $("budget-declaration-dialog");
 const saveButton = $("budget-declaration-save");
+const saveSpinner = $("budget-declaration-save-spinner");
+const saveButtonLabel = $("budget-declaration-save-label");
 const cancelButton = $("budget-declaration-cancel");
 const status = $("budget-declaration-status");
 const pageStatus = $("budget-declaration-page-status");
@@ -36,6 +38,7 @@ let declarations = [];
 let selectableBudgetItems = [];
 let page = 1;
 let editingBudgetId = null;
+let savingDeclaration = false;
 let dataReady = false;
 let loadingPromise = null;
 
@@ -85,9 +88,10 @@ function categoryKey(value) {
 
 function populateMonthOptions() {
   const now = new Date();
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const options = [];
-  for (let year = 2023; year <= now.getFullYear(); year++) {
-    const lastMonth = year === now.getFullYear() ? now.getMonth() + 1 : 12;
+  for (let year = 2023; year <= nextMonth.getFullYear(); year++) {
+    const lastMonth = year === nextMonth.getFullYear() ? nextMonth.getMonth() + 1 : 12;
     for (let month = 1; month <= lastMonth; month++) {
       options.push(`<option value="${monthValue(year, month)}">${esc(monthLabel(year, month))}</option>`);
     }
@@ -98,8 +102,9 @@ function populateMonthOptions() {
 
 function populatePeriodFilters() {
   const now = new Date();
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const years = [];
-  for (let year = 2023; year <= now.getFullYear(); year++) {
+  for (let year = 2023; year <= nextMonth.getFullYear(); year++) {
     years.push(`<option value="${year}">${year}</option>`);
   }
   yearFilter.innerHTML = years.join("");
@@ -137,8 +142,21 @@ function updateItemDetails(fallbackDeclaration = null) {
 
 function updateActions() {
   const hasItem = Boolean(selectedItem());
+  monthSelect.disabled = savingDeclaration;
+  itemSearch.disabled = savingDeclaration;
+  expectedCostInput.disabled = savingDeclaration;
+  cancelButton.disabled = savingDeclaration;
+  itemTrigger.disabled = savingDeclaration || !dataReady ||
+    (!selectableBudgetItems.some((item) => !item.unavailable) &&
+      !selectableBudgetItems.some((item) => item.itemCode === Number(itemSelect.value)));
   saveButton.disabled = !dataReady || !hasItem ||
-    !monthSelect.value || expectedCostInput.value.trim() === "";
+    !monthSelect.value || expectedCostInput.value.trim() === "" || savingDeclaration;
+  saveSpinner.hidden = !savingDeclaration;
+  saveButtonLabel.textContent = savingDeclaration
+    ? "Saving..."
+    : editingBudgetId == null ? "Save declaration" : "Update declaration";
+  form.setAttribute("aria-busy", String(savingDeclaration));
+  form.classList.toggle("is-saving", savingDeclaration);
 }
 
 function renderBudgetItemResults() {
@@ -299,7 +317,6 @@ function resetNewDeclaration() {
   form.reset();
   $("budget-declaration-form-title").textContent = "New budget declaration";
   $("budget-declaration-form-help").textContent = "Budget IDs are assigned automatically.";
-  saveButton.textContent = "Save declaration";
   try {
     $("budget-declaration-id").value = String(previewBudgetDeclarationId());
     setStatus("");
@@ -326,7 +343,6 @@ function openEditDeclaration(budgetId) {
   form.reset();
   $("budget-declaration-form-title").textContent = "Edit budget declaration";
   $("budget-declaration-form-help").textContent = "Update the budget month, item, or expected cost.";
-  saveButton.textContent = "Update declaration";
   $("budget-declaration-id").value = String(declaration.budgetId);
   monthSelect.value = monthValue(declaration.year, declaration.month);
   expectedCostInput.value = String(declaration.expectedCost ?? "");
@@ -482,6 +498,7 @@ $("budget-declarations-pagination").addEventListener("click", (event) => {
 });
 
 function closeDeclarationDialog() {
+  if (savingDeclaration) return;
   dialog.close();
   resetNewDeclaration();
 }
@@ -489,6 +506,7 @@ function closeDeclarationDialog() {
 cancelButton.addEventListener("click", closeDeclarationDialog);
 dialog.addEventListener("cancel", (event) => {
   event.preventDefault();
+  if (savingDeclaration) return;
   closeDeclarationDialog();
 });
 $("budget-declaration-back").addEventListener("click", () => {
@@ -502,7 +520,9 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   if (!form.reportValidity()) return;
-  saveButton.disabled = true;
+  savingDeclaration = true;
+  closeBudgetItemPicker();
+  updateActions();
   try {
     const result = await saveBudgetDeclaration({
       budgetId: editingBudgetId == null ? "" : String(editingBudgetId),
@@ -530,6 +550,7 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     setStatus(error.message, "error");
   } finally {
+    savingDeclaration = false;
     updateActions();
   }
 });

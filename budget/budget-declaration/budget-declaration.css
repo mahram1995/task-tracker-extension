@@ -103,6 +103,13 @@
 .budget-declaration-item-option:disabled { color: var(--muted); }
 .budget-declaration-item-empty { margin: 0; padding: 8px; color: var(--muted); font-weight: 400; }
 .budget-declaration-item-value { display: none; }
+.budget-declaration-save-spinner {
+  display: inline-block; width: 14px; height: 14px; margin-right: 7px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: budget-declaration-spin .7s linear infinite;
+}
+.budget-declaration-save-spinner[hidden] { display: none; }
+@keyframes budget-declaration-spin { to { transform: rotate(360deg); } }
 .budget-declaration-form input, .budget-declaration-form select {
   width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--line);
   border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit;

@@ -115,7 +115,10 @@
     <p id="budget-declaration-status" class="budget-declaration-status" role="status" aria-live="polite" hidden></p>
     <div class="actions">
       <button id="budget-declaration-cancel" class="ghost" type="button">Cancel</button>
-      <button id="budget-declaration-save" class="primary" type="submit" disabled>Save declaration</button>
+      <button id="budget-declaration-save" class="primary" type="submit" disabled>
+        <span id="budget-declaration-save-spinner" class="budget-declaration-save-spinner" aria-hidden="true" hidden></span>
+        <span id="budget-declaration-save-label">Save declaration</span>
+      </button>
     </div>
   </form>
 </dialog>
