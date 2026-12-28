@@ -41,7 +41,6 @@ let editingBudgetId = null;
 let savingDeclaration = false;
 let dataReady = false;
 let loadingPromise = null;
-let fallbackItemDeclaration = null;
 
 function monthValue(year, month) {
   return `${String(month).padStart(2, "0")}-${year}`;
@@ -134,8 +133,6 @@ function selectedItem() {
   return budgetItems.find((item) => item.itemCode === Number(itemSelect.value)) || null;
 }
 
-<<<<<<< HEAD
-=======
 function updateItemDetails(fallbackDeclaration = null) {
   const item = selectedItem();
   $("budget-declaration-category").value = item
@@ -143,7 +140,6 @@ function updateItemDetails(fallbackDeclaration = null) {
     : fallbackDeclaration ? fallbackDeclaration.category : "";
 }
 
->>>>>>> df82ee001969b874148d5e9adcda7578e05a28f7
 function updateActions() {
   const hasItem = Boolean(selectedItem());
   monthSelect.disabled = savingDeclaration;
@@ -183,15 +179,6 @@ function closeBudgetItemPicker(returnFocus = false) {
 }
 
 function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
-<<<<<<< HEAD
-  fallbackItemDeclaration = fallbackDeclaration;
-  const selectedNumber = selectedCode === "" ? null : Number(selectedCode);
-  const selectedItemRecord = budgetItems.find((item) => item.itemCode === selectedNumber);
-  const options = budgetItems.map((item) =>
-    `<option value="${item.itemCode}">${esc(item.itemCode)} — ${esc(item.itemName)}</option>`
-  );
-  if (selectedNumber != null && !selectedItemRecord) {
-=======
   const selectedMonth = monthSelect.value;
   const usedItemCodes = new Set(declarations
     .filter((declaration) =>
@@ -207,7 +194,6 @@ function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
   selectableBudgetItems = availableItems.slice();
   if (selectedNumber != null && !selectedIsUsed &&
       !availableItems.some((item) => item.itemCode === selectedNumber)) {
->>>>>>> df82ee001969b874148d5e9adcda7578e05a28f7
     const label = fallbackDeclaration
       ? `${fallbackDeclaration.itemCode} — ${fallbackDeclaration.itemName} (unavailable)`
       : `${selectedNumber} — Item unavailable`;
@@ -220,10 +206,6 @@ function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
       });
     }
   }
-<<<<<<< HEAD
-  itemSelect.innerHTML = `<option value="">Select an item</option>${options.join("")}`;
-  itemSelect.value = selectedNumber == null ? "" : String(selectedNumber);
-=======
   const placeholder = availableItems.length
     ? "Select a budget item"
     : budgetItems.length ? "All budget items already declared for this month" : "No budget items available";
@@ -241,7 +223,6 @@ function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
   itemTrigger.disabled = !dataReady || (!availableItems.length && !chosenItem);
   renderBudgetItemResults();
   updateItemDetails(itemSelect.value ? fallbackDeclaration : null);
->>>>>>> df82ee001969b874148d5e9adcda7578e05a28f7
   updateActions();
 }
 
@@ -436,19 +417,14 @@ categoryFilter.addEventListener("change", applyFilters);
 nameFilter.addEventListener("input", applyFilters);
 yearFilter.addEventListener("change", applyFilters);
 monthFilter.addEventListener("change", applyFilters);
-<<<<<<< HEAD
-monthSelect.addEventListener("change", updateActions);
-
-=======
 monthSelect.addEventListener("change", () => {
   const fallbackDeclaration = editingBudgetId == null
     ? null
     : declarations.find((declaration) => declaration.budgetId === editingBudgetId) || null;
   setItemOptions(itemSelect.value, fallbackDeclaration);
 });
->>>>>>> df82ee001969b874148d5e9adcda7578e05a28f7
 itemSelect.addEventListener("change", () => {
-  fallbackItemDeclaration = null;
+  updateItemDetails();
   updateActions();
 });
 expectedCostInput.addEventListener("input", updateActions);
@@ -550,17 +526,9 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   if (!form.reportValidity()) return;
-<<<<<<< HEAD
-  if (!selectedItem()) {
-    setStatus("Select an item from the suggestions.", "error");
-    return;
-  }
-  saveButton.disabled = true;
-=======
   savingDeclaration = true;
   closeBudgetItemPicker();
   updateActions();
->>>>>>> df82ee001969b874148d5e9adcda7578e05a28f7
   try {
     const result = await saveBudgetDeclaration({
       budgetId: editingBudgetId == null ? "" : String(editingBudgetId),
