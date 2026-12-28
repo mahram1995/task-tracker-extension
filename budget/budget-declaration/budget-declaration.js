@@ -5,7 +5,7 @@ const {
   $, esc, BUDGET_ITEM_CATEGORIES, loadBudgetGLAccounts, loadBudgetItems, getBudgetItems,
   getBudgetItemGLNumber,
   loadBudgetDeclarations, getBudgetDeclarations, previewBudgetDeclarationId,
-  saveBudgetDeclaration, isGoogleSheetsReady,
+  saveBudgetDeclaration, deleteBudgetDeclaration, isGoogleSheetsReady,
 } = TaskTracker;
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -63,6 +63,15 @@ function amountValue(value) {
   const amount = Number(numericText);
   if (!Number.isFinite(amount)) return 0;
   return parenthesizedNegative ? -Math.abs(amount) : amount;
+}
+
+function canDeleteDeclaration(declaration) {
+  if (declaration.actualCost == null || String(declaration.actualCost).trim() === "") return true;
+  const text = String(declaration.actualCost).trim();
+  const numericText = text.replace(/,/g, "").replace(/[^0-9.-]/g, "");
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(numericText)) return false;
+  const actualCost = Number(numericText);
+  return Number.isFinite(actualCost) && actualCost === 0;
 }
 
 function categoryKey(value) {
@@ -141,19 +150,34 @@ function updateActions() {
 }
 
 function setItemOptions(selectedCode = "", fallbackDeclaration = null) {
-  const options = budgetItems.map((item) =>
+  const selectedMonth = monthSelect.value;
+  const usedItemCodes = new Set(declarations
+    .filter((declaration) =>
+      declaration.budgetMonth === selectedMonth &&
+      declaration.budgetId !== editingBudgetId)
+    .map((declaration) => String(declaration.itemCode)));
+  const availableItems = budgetItems.filter((item) => !usedItemCodes.has(String(item.itemCode)));
+  const selectedNumber = selectedCode === "" ? null : Number(selectedCode);
+  const selectedIsUsed = selectedNumber != null && usedItemCodes.has(String(selectedNumber));
+  const options = availableItems.map((item) =>
     `<option value="${item.itemCode}">${esc(item.itemCode)} — ${esc(item.itemName)}</option>`
   );
-  const selectedNumber = selectedCode === "" ? null : Number(selectedCode);
-  if (selectedNumber != null && !budgetItems.some((item) => item.itemCode === selectedNumber)) {
+  if (selectedNumber != null && !selectedIsUsed &&
+      !availableItems.some((item) => item.itemCode === selectedNumber)) {
     const label = fallbackDeclaration
       ? `${fallbackDeclaration.itemCode} — ${fallbackDeclaration.itemName} (unavailable)`
       : `${selectedNumber} — Item unavailable`;
     options.unshift(`<option value="${selectedNumber}">${esc(label)}</option>`);
   }
-  itemSelect.innerHTML = `<option value="">Select a budget item</option>${options.join("")}`;
-  itemSelect.value = selectedNumber == null ? "" : String(selectedNumber);
-  updateItemDetails(fallbackDeclaration);
+  const placeholder = availableItems.length
+    ? "Select a budget item"
+    : budgetItems.length ? "All budget items already declared for this month" : "No budget items available";
+  itemSelect.innerHTML = `<option value="">${placeholder}</option>${options.join("")}`;
+  const selectedAvailable = selectedNumber != null && !selectedIsUsed &&
+    (availableItems.some((item) => item.itemCode === selectedNumber) ||
+      Boolean(fallbackDeclaration && Number(fallbackDeclaration.itemCode) === selectedNumber));
+  itemSelect.value = selectedAvailable ? String(selectedNumber) : "";
+  updateItemDetails(itemSelect.value ? fallbackDeclaration : null);
   updateActions();
 }
 
@@ -224,7 +248,10 @@ function renderDeclarations() {
       <td>${esc(formatCost(declaration.actualCost))}</td>
       <td>${esc(declaration.year)}</td>
       <td>${esc(String(declaration.month).padStart(2, "0"))}</td>
-      <td><button type="button" class="ghost" data-edit-budget-id="${esc(declaration.budgetId)}"${!dataReady ? " disabled" : ""}>Edit</button></td>
+      <td><div class="budget-declaration-row-actions">
+        <button type="button" class="ghost" data-edit-budget-id="${esc(declaration.budgetId)}"${!dataReady ? " disabled" : ""}>Edit</button>
+        <button type="button" class="ghost danger" data-delete-budget-id="${esc(declaration.budgetId)}"${!dataReady || !canDeleteDeclaration(declaration) ? ' disabled title="Only declarations with actual cost 0 or blank can be deleted."' : ""}>Delete</button>
+      </div></td>
     </tr>`;
   }).join("");
   const emptyMessage = $("budget-declarations-empty");
@@ -341,7 +368,12 @@ categoryFilter.addEventListener("change", applyFilters);
 nameFilter.addEventListener("input", applyFilters);
 yearFilter.addEventListener("change", applyFilters);
 monthFilter.addEventListener("change", applyFilters);
-monthSelect.addEventListener("change", updateActions);
+monthSelect.addEventListener("change", () => {
+  const fallbackDeclaration = editingBudgetId == null
+    ? null
+    : declarations.find((declaration) => declaration.budgetId === editingBudgetId) || null;
+  setItemOptions(itemSelect.value, fallbackDeclaration);
+});
 itemSelect.addEventListener("change", () => {
   updateItemDetails();
   updateActions();
@@ -350,8 +382,34 @@ expectedCostInput.addEventListener("input", updateActions);
 
 $("budget-declarations-table").addEventListener("click", (event) => {
   const edit = event.target.closest("button[data-edit-budget-id]");
+  const remove = event.target.closest("button[data-delete-budget-id]");
   if (edit) openEditDeclaration(edit.dataset.editBudgetId);
+  else if (remove) void removeDeclaration(remove);
 });
+
+async function removeDeclaration(button) {
+  const declaration = declarations.find((item) => item.budgetId === Number(button.dataset.deleteBudgetId));
+  if (!declaration || button.disabled || !canDeleteDeclaration(declaration)) return;
+  if (!window.confirm(`Delete budget declaration ${declaration.budgetId}? This cannot be undone.`)) return;
+
+  button.disabled = true;
+  setPageStatus("");
+  try {
+    const result = await deleteBudgetDeclaration(declaration.budgetId);
+    declarations = getBudgetDeclarations();
+    renderDeclarations();
+    if (result.synced) {
+      setPageStatus("Budget declaration deleted from Google Sheets.", "success");
+    } else if (result.error) {
+      setPageStatus(`Budget declaration deleted on this device, but Google Sheets sync failed: ${result.error.message}`, "error");
+    } else {
+      setPageStatus("Budget declaration deleted on this device; it will sync when Google Sheets is connected.");
+    }
+  } catch (error) {
+    setPageStatus(error.message, "error");
+    renderDeclarations();
+  }
+}
 
 $("budget-declaration-new").addEventListener("click", openNewDeclaration);
 $("budget-declarations-pagination").addEventListener("click", (event) => {

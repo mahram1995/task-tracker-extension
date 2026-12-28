@@ -89,6 +89,7 @@ window.TaskTracker = (() => {
   let budgetItems = [];
   let budgetDeclarations = [];
   let deletedBudgetGLAccountIds = new Set();
+  let deletedBudgetDeclarationIds = new Set();
   let googleSheetId = "";
   let notesSheetReadyId = "";
   let expenseSheetReadyId = "";
@@ -536,6 +537,13 @@ window.TaskTracker = (() => {
       }
       return JSON.parse(localStorage.getItem("deletedBudgetGLAccountIds") || "[]");
     },
+    async getDeletedBudgetDeclarationIds() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("deletedBudgetDeclarationIds");
+        return Array.isArray(data.deletedBudgetDeclarationIds) ? data.deletedBudgetDeclarationIds : [];
+      }
+      return JSON.parse(localStorage.getItem("deletedBudgetDeclarationIds") || "[]");
+    },
     async getSheetId() {
       if (!hasChrome) return "";
       return (await chrome.storage.local.get("googleSheetId")).googleSheetId || "";
@@ -586,6 +594,10 @@ window.TaskTracker = (() => {
     async setDeletedBudgetGLAccountIds(list) {
       if (hasChrome) await chrome.storage.local.set({ deletedBudgetGLAccountIds: list });
       else localStorage.setItem("deletedBudgetGLAccountIds", JSON.stringify(list));
+    },
+    async setDeletedBudgetDeclarationIds(list) {
+      if (hasChrome) await chrome.storage.local.set({ deletedBudgetDeclarationIds: list });
+      else localStorage.setItem("deletedBudgetDeclarationIds", JSON.stringify(list));
     },
   };
 
@@ -1939,7 +1951,27 @@ window.TaskTracker = (() => {
   async function syncBudgetDeclarations() {
     await ensureBudgetDeclarationSheet(googleSheetId);
     const sheet = await readSheetBudgetDeclarations(googleSheetId);
-    const declarationsById = new Map(sheet.declarations.map((declaration) => [declaration.budgetId, declaration]));
+    const blockedDeletions = sheet.declarations.filter((declaration) =>
+      deletedBudgetDeclarationIds.has(declaration.budgetId) &&
+      declaration.actualCost != null &&
+      String(declaration.actualCost).trim() !== "" &&
+      parseBudgetAmount(declaration.actualCost) !== 0);
+    if (blockedDeletions.length) {
+      blockedDeletions.forEach((declaration) => deletedBudgetDeclarationIds.delete(declaration.budgetId));
+      budgetDeclarations = [
+        ...budgetDeclarations.filter((declaration) =>
+          !blockedDeletions.some((blocked) => blocked.budgetId === declaration.budgetId)),
+        ...blockedDeletions,
+      ].sort((first, second) => first.budgetId - second.budgetId);
+      await store.setDeletedBudgetDeclarationIds([...deletedBudgetDeclarationIds]);
+      await store.setBudgetDeclarations(budgetDeclarations);
+      notifyBudgetDeclarations();
+      const ids = blockedDeletions.map((declaration) => declaration.budgetId).join(", ");
+      throw new Error(`Budget declaration ${ids} could not be deleted because its actual cost is not zero or blank.`);
+    }
+    const declarationsById = new Map(sheet.declarations
+      .filter((declaration) => !deletedBudgetDeclarationIds.has(declaration.budgetId))
+      .map((declaration) => [declaration.budgetId, declaration]));
     let maxId = Math.max(
       0,
       ...sheet.declarations.map((declaration) => declaration.budgetId),
@@ -1948,6 +1980,7 @@ window.TaskTracker = (() => {
     let needsWrite = false;
     const localDeclarations = [];
     budgetDeclarations.forEach((storedDeclaration) => {
+      if (deletedBudgetDeclarationIds.has(storedDeclaration.budgetId)) return;
       let declaration = storedDeclaration;
       if (declaration.isNew && declarationsById.has(declaration.budgetId)) {
         if (maxId >= Number.MAX_SAFE_INTEGER) {
@@ -1981,6 +2014,8 @@ window.TaskTracker = (() => {
       synced: true,
       isNew: false,
     }));
+    deletedBudgetDeclarationIds.clear();
+    await store.setDeletedBudgetDeclarationIds([]);
     await store.setBudgetDeclarations(budgetDeclarations);
     notifyBudgetDeclarations();
     return getBudgetDeclarations();
@@ -2040,6 +2075,13 @@ window.TaskTracker = (() => {
     const expectedCost = expectedCostText === "" ? NaN : Number(expectedCostText);
     if (!Number.isFinite(expectedCost)) throw new Error("Enter a valid number for expected cost.");
     const budgetMonth = `${String(month).padStart(2, "0")}-${year}`;
+    const duplicate = budgetDeclarations.find((declaration) =>
+      declaration.budgetId !== budgetId &&
+      declaration.budgetMonth === budgetMonth &&
+      declaration.itemCode === item.itemCode);
+    if (duplicate) {
+      throw new Error(`${item.itemName} is already declared for ${budgetMonth}. Each budget item can only be declared once per month.`);
+    }
     const declaration = {
       budgetId,
       budgetMonth,
@@ -2075,6 +2117,44 @@ window.TaskTracker = (() => {
         synced: false,
         error: previousSyncError || error,
       };
+    }
+  }
+
+  async function deleteBudgetDeclaration(budgetId) {
+    if (googleSheetId) {
+      if (!sheetsReady) {
+        throw new Error("Reconnect to Google Sheets before deleting a budget declaration so its actual cost can be verified.");
+      }
+      try {
+        await syncBudgetDeclarations();
+      } catch (error) {
+        throw new Error(`Could not verify the budget declaration. Nothing was deleted: ${error.message}`);
+      }
+    } else {
+      budgetDeclarations = await store.getBudgetDeclarations();
+    }
+
+    const normalizedId = Number(budgetId);
+    const declaration = budgetDeclarations.find((item) => item.budgetId === normalizedId);
+    if (!declaration) throw new Error("The selected budget declaration could not be found.");
+    const actualText = declaration.actualCost == null ? "" : String(declaration.actualCost).trim();
+    const actualCost = actualText === "" ? 0 : parseBudgetAmount(actualText);
+    if (!Number.isFinite(actualCost) || actualCost !== 0) {
+      throw new Error("Only declarations with an actual cost of zero or blank can be deleted.");
+    }
+
+    deletedBudgetDeclarationIds.add(normalizedId);
+    budgetDeclarations = budgetDeclarations.filter((item) => item.budgetId !== normalizedId);
+    await store.setDeletedBudgetDeclarationIds([...deletedBudgetDeclarationIds]);
+    await store.setBudgetDeclarations(budgetDeclarations);
+    notifyBudgetDeclarations();
+
+    if (!googleSheetId || !sheetsReady) return { synced: false };
+    try {
+      await syncBudgetDeclarations();
+      return { synced: true };
+    } catch (error) {
+      return { synced: false, error };
     }
   }
 
@@ -2373,6 +2453,7 @@ window.TaskTracker = (() => {
     expenseEntries = await store.getExpenseEntries();
     budgetGLAccounts = await store.getBudgetGLAccounts();
     deletedBudgetGLAccountIds = new Set(await store.getDeletedBudgetGLAccountIds());
+    deletedBudgetDeclarationIds = new Set(await store.getDeletedBudgetDeclarationIds());
     googleSheetId = await store.getSheetId();
     deletedTaskIds = new Set(await store.getDeletedTaskIds());
     if (googleSheetId) {
@@ -2398,6 +2479,9 @@ window.TaskTracker = (() => {
           }
           if (changes.deletedBudgetGLAccountIds) {
             deletedBudgetGLAccountIds = new Set(changes.deletedBudgetGLAccountIds.newValue || []);
+          }
+          if (changes.deletedBudgetDeclarationIds) {
+            deletedBudgetDeclarationIds = new Set(changes.deletedBudgetDeclarationIds.newValue || []);
           }
           if (changes.budgetDeclarations) {
             budgetDeclarations = Array.isArray(changes.budgetDeclarations.newValue)
@@ -2464,7 +2548,7 @@ window.TaskTracker = (() => {
     getBudgetItemGLAccounts: (category) => budgetItemGLAccounts(category).map((account) => ({ ...account })),
     previewBudgetItemCode, saveBudgetItem,
     loadBudgetDeclarations, getBudgetDeclarations,
-    previewBudgetDeclarationId, saveBudgetDeclaration,
+    previewBudgetDeclarationId, saveBudgetDeclaration, deleteBudgetDeclaration,
     setLockEnabled, isLockEnabled: () => lockEnabled,
     changeLockPassword, updatePasswordHint,
     getPasswordHint: () => lockConfig && lockConfig.hint || "",
