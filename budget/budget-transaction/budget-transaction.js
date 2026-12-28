@@ -35,7 +35,6 @@ let selectableDeclarations = [];
 let editingTransaction = null;
 let loading = false;
 let saving = false;
-let dataReady = false;
 
 function monthValue(date = new Date()) {
   return `${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
@@ -157,18 +156,16 @@ function updatePicker(selectedBudgetId = "") {
 
 function updateActions() {
   const declaration = selectedDeclaration();
-  const canEdit = dataReady && isGoogleSheetsReady();
-  const disabled = saving || !canEdit;
-  $("budget-transaction-new").disabled = disabled;
+  $("budget-transaction-new").disabled = saving;
   formMonth.disabled = saving;
   itemSearch.disabled = saving;
   dateInput.disabled = saving;
   descriptionInput.disabled = saving;
   amountInput.disabled = saving;
-  glSelect.disabled = disabled || !declaration;
+  glSelect.disabled = saving || !declaration;
   cancelButton.disabled = saving;
-  itemTrigger.disabled = disabled || !selectableDeclarations.length;
-  saveButton.disabled = disabled || !declaration || !formMonth.value ||
+  itemTrigger.disabled = saving || !selectableDeclarations.length;
+  saveButton.disabled = saving || !declaration || !formMonth.value ||
     !dateInput.value || !descriptionInput.value.trim() || !amountInput.value ||
     !glSelect.value;
   saveSpinner.hidden = !saving;
@@ -191,7 +188,7 @@ function filteredTransactions() {
     .filter((transaction) => transaction.budgetMonth === monthFilter.value)
     .sort((first, second) =>
       String(second.txnDate).localeCompare(String(first.txnDate)) ||
-      Number(second.transactionId) - Number(first.transactionId));
+      String(second.transactionId).localeCompare(String(first.transactionId)));
 }
 
 function renderTransactions() {
@@ -205,8 +202,8 @@ function renderTransactions() {
     <td>${esc(glLabel(transaction.debitGl))}</td>
     <td>${esc(glLabel(transaction.creditGl))}</td>
     <td><div class="budget-transaction-row-actions">
-      <button type="button" class="ghost" data-edit-transaction="${esc(transaction.transactionId)}"${saving || !dataReady || !isGoogleSheetsReady() ? " disabled" : ""}>Edit</button>
-      <button type="button" class="ghost danger" data-delete-transaction="${esc(transaction.transactionId)}"${saving || !dataReady || !isGoogleSheetsReady() ? " disabled" : ""}>Delete</button>
+      <button type="button" class="ghost" data-edit-transaction="${esc(transaction.transactionId)}"${saving ? " disabled" : ""}>Edit</button>
+      <button type="button" class="ghost danger" data-delete-transaction="${esc(transaction.transactionId)}"${saving ? " disabled" : ""}>Delete</button>
     </div></td>
   </tr>`).join("");
   const empty = $("budget-transactions-empty");
@@ -231,7 +228,7 @@ function openNewTransaction() {
 
 function openEditTransaction(transactionId) {
   const transaction = transactions.find((item) =>
-    item.transactionId === Number(transactionId));
+    String(item.transactionId) === String(transactionId));
   if (!transaction) return;
   editingTransaction = { ...transaction };
   form.reset();
@@ -250,7 +247,6 @@ function openEditTransaction(transactionId) {
 async function loadData() {
   if (loading) return;
   loading = true;
-  dataReady = false;
   updateActions();
   let glError = null;
   let declarationError = null;
@@ -274,7 +270,6 @@ async function loadData() {
       transactions = getBudgetTransactions();
     }
     glAccounts = getBudgetGLAccounts();
-    dataReady = !glError && !declarationError && !transactionError;
     setMonthOptions(monthFilter, monthFilter.value || monthValue());
     setMonthOptions(formMonth, monthFilter.value);
     updatePicker();
@@ -286,7 +281,7 @@ async function loadData() {
     } else if (glError) {
       setStatus(pageStatus, `Could not load budget_gl: ${glError.message}`, "error");
     } else if (!isGoogleSheetsReady()) {
-      setStatus(pageStatus, "Connect Google Sheets to add, edit, or delete budget transactions.");
+      setStatus(pageStatus, "Offline mode: transactions are saved on this device and will sync when Google Sheets is connected.");
     } else {
       setStatus(pageStatus, `${transactions.length} budget transaction(s) loaded from Google Sheets.`);
     }
@@ -334,7 +329,7 @@ document.addEventListener("click", (event) => {
   if (!itemPicker.contains(event.target)) closeItemPicker();
 });
 $("budget-transaction-new").addEventListener("click", () => {
-  if (dataReady && isGoogleSheetsReady()) openNewTransaction();
+  if (!saving) openNewTransaction();
 });
 $("budget-transaction-back").addEventListener("click", () =>
   TaskTracker.navigate("app.html?route=budget-dashboard"));
@@ -347,7 +342,7 @@ $("budget-transactions-table").addEventListener("click", (event) => {
 
 async function removeTransaction(button) {
   const transaction = transactions.find((item) =>
-    item.transactionId === Number(button.dataset.deleteTransaction));
+    String(item.transactionId) === String(button.dataset.deleteTransaction));
   if (!transaction || saving) return;
   if (!window.confirm(`Delete this ${formatAmount(transaction.amount)} budget transaction? Its actual cost will be reduced.`)) return;
   saving = true;
@@ -362,10 +357,12 @@ async function removeTransaction(button) {
     transactions = getBudgetTransactions();
     declarations = getBudgetDeclarations();
     renderTransactions();
-    if (result.cacheError) {
-      setStatus(pageStatus, `Deleted in Google Sheets, but the local cache could not be updated: ${result.cacheError}`, "error");
-    } else {
+    if (result.error) {
+      setStatus(pageStatus, `Deleted locally; Google Sheets sync is pending: ${result.error.message}`, "error");
+    } else if (result.synced) {
       setStatus(pageStatus, "Budget transaction deleted from Google Sheets and actual cost updated.", "success");
+    } else {
+      setStatus(pageStatus, "Budget transaction deleted on this device; it will sync when Google Sheets is connected.");
     }
   } catch (error) {
     setStatus(pageStatus, error.message, "error");
@@ -417,10 +414,12 @@ form.addEventListener("submit", async (event) => {
     renderTransactions();
     dialog.close();
     editingTransaction = null;
-    if (result.cacheError) {
-      setStatus(pageStatus, `Saved in Google Sheets, but the local cache could not be updated: ${result.cacheError}`, "error");
-    } else {
+    if (result.error) {
+      setStatus(pageStatus, `Saved locally; Google Sheets sync is pending: ${result.error.message}`, "error");
+    } else if (result.synced) {
       setStatus(pageStatus, "Budget transaction saved to Google Sheets and actual cost updated.", "success");
+    } else {
+      setStatus(pageStatus, "Budget transaction saved on this device; it will sync when Google Sheets is connected.");
     }
   } catch (error) {
     setStatus(formStatus, error.message, "error");
@@ -441,4 +440,14 @@ document.addEventListener("tracker:budget-declarations-changed", (event) => {
 
 setMonthOptions(monthFilter, monthValue());
 setMonthOptions(formMonth, monthValue());
-void loadData();
+
+(async function initBudgetTransactions() {
+  try {
+    await TaskTracker.init();
+    await loadData();
+  } catch (error) {
+    console.error("Could not initialize budget transactions:", error);
+    updateActions();
+    setStatus(pageStatus, `Could not initialize budget transactions: ${error.message}`, "error");
+  }
+})();

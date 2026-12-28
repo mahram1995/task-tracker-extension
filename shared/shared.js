@@ -94,6 +94,7 @@ window.TaskTracker = (() => {
   let budgetItems = [];
   let budgetDeclarations = [];
   let budgetTransactions = [];
+  let budgetTransactionPendingChanges = [];
   let deletedBudgetGLAccountIds = new Set();
   let deletedBudgetDeclarationIds = new Set();
   let googleSheetId = "";
@@ -104,6 +105,7 @@ window.TaskTracker = (() => {
   let budgetDeclarationSheetReadyId = "";
   let budgetTransactionSheetReadyId = "";
   let budgetTransactionMutationInProgress = false;
+  let budgetTransactionSyncPromise = null;
   let sheetRowCount = 0;
   let deletedTaskIds = new Set();
   let sheetsReady = false;
@@ -545,6 +547,13 @@ window.TaskTracker = (() => {
       }
       return JSON.parse(localStorage.getItem("budgetTransactions") || "[]");
     },
+    async getBudgetTransactionPendingChanges() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("budgetTransactionPendingChanges");
+        return Array.isArray(data.budgetTransactionPendingChanges) ? data.budgetTransactionPendingChanges : [];
+      }
+      return JSON.parse(localStorage.getItem("budgetTransactionPendingChanges") || "[]");
+    },
     async getDeletedBudgetGLAccountIds() {
       if (hasChrome) {
         const data = await chrome.storage.local.get("deletedBudgetGLAccountIds");
@@ -609,6 +618,23 @@ window.TaskTracker = (() => {
     async setBudgetTransactions(list) {
       if (hasChrome) await chrome.storage.local.set({ budgetTransactions: list });
       else localStorage.setItem("budgetTransactions", JSON.stringify(list));
+    },
+    async setBudgetTransactionPendingChanges(list) {
+      if (hasChrome) await chrome.storage.local.set({ budgetTransactionPendingChanges: list });
+      else localStorage.setItem("budgetTransactionPendingChanges", JSON.stringify(list));
+    },
+    async setBudgetTransactionState(transactions, pendingChanges, declarations) {
+      if (hasChrome) {
+        await chrome.storage.local.set({
+          budgetTransactions: transactions,
+          budgetTransactionPendingChanges: pendingChanges,
+          budgetDeclarations: declarations,
+        });
+        return;
+      }
+      localStorage.setItem("budgetTransactions", JSON.stringify(transactions));
+      localStorage.setItem("budgetTransactionPendingChanges", JSON.stringify(pendingChanges));
+      localStorage.setItem("budgetDeclarations", JSON.stringify(declarations));
     },
     async setDeletedBudgetGLAccountIds(list) {
       if (hasChrome) await chrome.storage.local.set({ deletedBudgetGLAccountIds: list });
@@ -965,6 +991,16 @@ window.TaskTracker = (() => {
       if (sheetIdInput) sheetIdInput.value = sheetId;
       setSyncStatus(`Connected — ${tasks.length} task(s) synced.`);
       notifyTasks();
+      if (budgetTransactionPendingChanges.length) {
+        try {
+          budgetDeclarations = await store.getBudgetDeclarations();
+          await syncBudgetTransactionChanges();
+          setSyncStatus(`Connected — ${tasks.length} task(s) and queued budget transactions synced.`);
+        } catch (error) {
+          console.error("Queued budget transaction sync failed:", error);
+          setSyncStatus(`Connected, but queued budget transactions could not sync: ${error.message}`);
+        }
+      }
     } finally {
       sheetsBusy = false;
     }
@@ -1911,7 +1947,8 @@ window.TaskTracker = (() => {
       const debitGl = parseBudgetGLInteger(cell("debitGl"));
       const txnDate = normalizeTransactionDate(cell("txnDate"));
       const transaction = {
-        transactionId: rowNumber,
+        transactionId: `sheet-${rowNumber}`,
+        sheetRow: rowNumber,
         budgetMonth: monthParts ? monthParts.budgetMonth : String(cell("budgetMonth") ?? "").trim(),
         itemCode,
         txnDate,
@@ -2256,9 +2293,35 @@ window.TaskTracker = (() => {
     }));
   }
 
+  function normalizeStoredBudgetTransactions(transactions) {
+    return transactions.map((transaction, index) => {
+      const oldRow = typeof transaction.transactionId === "number"
+        ? transaction.transactionId
+        : Number(transaction.sheetRow) || null;
+      const transactionId = transaction.transactionId == null
+        ? oldRow ? `sheet-${oldRow}` : `local-legacy-${index}-${Date.now()}`
+        : typeof transaction.transactionId === "number"
+          ? `sheet-${transaction.transactionId}`
+          : String(transaction.transactionId);
+      return {
+        ...transaction,
+        transactionId,
+        sheetRow: transaction.sheetRow == null ? oldRow : Number(transaction.sheetRow) || null,
+      };
+    });
+  }
+
   async function loadBudgetTransactions() {
-    budgetTransactions = await store.getBudgetTransactions();
-    if (!googleSheetId || !sheetsReady) return getBudgetTransactions();
+    budgetTransactions = normalizeStoredBudgetTransactions(await store.getBudgetTransactions());
+    budgetTransactionPendingChanges = await store.getBudgetTransactionPendingChanges();
+    if (!googleSheetId || !sheetsReady) {
+      await store.setBudgetTransactions(budgetTransactions);
+      return getBudgetTransactions();
+    }
+    if (budgetTransactionPendingChanges.length) {
+      await syncBudgetTransactionChanges();
+      return getBudgetTransactions();
+    }
     await ensureBudgetTransactionSheet(googleSheetId);
     const sheet = await readSheetBudgetTransactions(googleSheetId);
     budgetTransactions = sheet.transactions;
@@ -2312,6 +2375,7 @@ window.TaskTracker = (() => {
     const isDebitCategory = categoryKey === "asset" || categoryKey === "expense";
     return {
       transactionId: existingTransaction ? existingTransaction.transactionId : null,
+      sheetRow: existingTransaction ? existingTransaction.sheetRow : null,
       budgetMonth: monthParts.budgetMonth,
       itemCode: declaration.itemCode,
       txnDate,
@@ -2328,7 +2392,7 @@ window.TaskTracker = (() => {
       createDate: existingTransaction ? existingTransaction.createDate : new Date().toISOString(),
       year: monthParts.year,
       month: monthParts.month,
-      synced: true,
+      synced: false,
     };
   }
 
@@ -2354,16 +2418,33 @@ window.TaskTracker = (() => {
     return updatedDeclarations;
   }
 
-  async function mutateBudgetTransaction(action, input) {
-    if (budgetTransactionMutationInProgress) {
-      throw new Error("Another budget transaction change is already in progress. Try again when it finishes.");
+  function createBudgetTransactionId() {
+    const id = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    return `local-${id}`;
+  }
+
+  function pendingTransactionIndex(transactions, expectedTransaction) {
+    const signature = transactionSignature(expectedTransaction);
+    const matching = transactions
+      .map((transaction, index) => ({ transaction, index }))
+      .filter(({ transaction }) => transactionSignature(transaction) === signature);
+    const expectedRow = Number(expectedTransaction.sheetRow) ||
+      Number(/^sheet-(\d+)$/.exec(String(expectedTransaction.transactionId || ""))?.[1]);
+    const rowMatch = matching.find(({ transaction }) => transaction.sheetRow === expectedRow);
+    if (rowMatch) return rowMatch.index;
+    if (matching.length === 1) return matching[0].index;
+    if (matching.length > 1) {
+      throw new Error("A pending transaction matches multiple Google Sheets rows. Resolve the duplicate rows before syncing.");
     }
-    if (!googleSheetId || !sheetsReady) {
-      throw new Error("Connect to Google Sheets before adding, editing, or deleting a budget transaction.");
-    }
-    budgetTransactionMutationInProgress = true;
-    try {
-      await loadBudgetGLAccounts();
+    return -1;
+  }
+
+  async function syncBudgetTransactionChanges() {
+    if (budgetTransactionSyncPromise) return budgetTransactionSyncPromise;
+    budgetTransactionSyncPromise = (async () => {
+      if (!googleSheetId || !sheetsReady || !budgetTransactionPendingChanges.length) return false;
       await Promise.all([
         ensureBudgetTransactionSheet(googleSheetId),
         ensureBudgetDeclarationSheet(googleSheetId),
@@ -2376,51 +2457,70 @@ window.TaskTracker = (() => {
         String(header).replace(/[^a-z0-9]/gi, "").toLowerCase() === "actualcost")) {
         throw new Error("The budget sheet is missing the actualCost column required to update transaction totals.");
       }
-      const transactions = transactionSheet.transactions.slice();
+
+      const nextTransactions = transactionSheet.transactions.slice();
+      const locallyKnownTransactions = normalizeStoredBudgetTransactions(
+        await store.getBudgetTransactions()
+      );
       const declarations = declarationSheet.declarations.slice();
-      const editing = action !== "create";
-      const transactionId = editing ? Number(input.transactionId) : null;
-      const transactionIndex = editing
-        ? transactions.findIndex((transaction) => transaction.transactionId === transactionId)
-        : -1;
-      if (editing && transactionIndex < 0) {
-        throw new Error("This budget transaction could not be found. Reload the page and try again.");
-      }
-      const existingTransaction = editing ? transactions[transactionIndex] : null;
-      if (editing && (!input.expectedTransaction ||
-          transactionSignature(existingTransaction) !== transactionSignature(input.expectedTransaction))) {
-        throw new Error("This budget transaction changed in Google Sheets. Reload the page before editing it.");
-      }
-
-      let updatedTransaction = null;
-      let nextTransactions = transactions;
       const affectedBudgetIds = new Set();
+      const pendingChanges = budgetTransactionPendingChanges.slice();
 
-      if (action === "delete") {
-        affectedBudgetIds.add(existingTransaction.budgetId);
-        nextTransactions = transactions.filter((_, index) => index !== transactionIndex);
-      } else {
-        const budgetId = Number(input.budgetId);
-        const monthParts = transactionMonthParts(input.budgetMonth);
-        const declaration = declarations.find((item) =>
-          item.budgetId === budgetId && monthParts &&
-          item.budgetMonth === monthParts.budgetMonth);
-        if (!declaration) {
-          throw new Error("Select a valid budget declaration for the selected budget month.");
+      for (const change of pendingChanges) {
+        if (change.action === "create") {
+          const matches = nextTransactions.filter((transaction) =>
+            transactionSignature(transaction) === transactionSignature(change.transaction));
+          if (matches.length > 1) {
+            throw new Error("A queued transaction matches multiple Google Sheets rows. Resolve the duplicate rows before syncing.");
+          }
+          if (matches.length === 1) {
+            matches[0].transactionId = change.transactionId;
+          } else {
+            nextTransactions.push({ ...change.transaction, sheetRow: null });
+          }
+          affectedBudgetIds.add(change.transaction.budgetId);
+          continue;
         }
-        updatedTransaction = transactionFromInput(input, declaration, existingTransaction);
-        if (!existingTransaction) {
-          updatedTransaction.txnDateValue = transactionSheet.transactions[0] &&
-            typeof transactionSheet.transactions[0].txnDateValue === "number"
-            ? transactionDateSerial(updatedTransaction.txnDate)
-            : updatedTransaction.txnDate;
+
+        const expected = change.expectedTransaction;
+        let index = pendingTransactionIndex(nextTransactions, expected);
+        if (change.action === "delete") {
+          const expectedRow = Number(expected.sheetRow) ||
+            Number(/^sheet-(\d+)$/.exec(String(expected.transactionId || ""))?.[1]);
+          const rowAtExpectedPosition = nextTransactions.find((transaction) =>
+            transaction.sheetRow === expectedRow);
+          const knownShiftedTransaction = rowAtExpectedPosition &&
+            locallyKnownTransactions.some((transaction) =>
+              Number(transaction.sheetRow) > expectedRow &&
+              transactionSignature(transaction) === transactionSignature(rowAtExpectedPosition));
+          if (index < 0 && rowAtExpectedPosition && !knownShiftedTransaction) {
+            throw new Error("A transaction row changed in Google Sheets before its queued deletion could sync.");
+          }
+          if (index >= 0) nextTransactions.splice(index, 1);
+          affectedBudgetIds.add(expected.budgetId);
+          continue;
         }
-        if (existingTransaction) affectedBudgetIds.add(existingTransaction.budgetId);
-        affectedBudgetIds.add(updatedTransaction.budgetId);
-        nextTransactions = existingTransaction
-          ? transactions.map((transaction, index) =>
-            index === transactionIndex ? updatedTransaction : transaction)
-          : [...transactions, updatedTransaction];
+
+        if (index < 0) {
+          const alreadyUpdated = nextTransactions.filter((transaction) =>
+            transactionSignature(transaction) === transactionSignature(change.transaction));
+          if (alreadyUpdated.length !== 1) {
+            throw new Error("A transaction changed in Google Sheets before its queued edit could sync. Reload the sheet and resolve the conflict.");
+          }
+          alreadyUpdated[0].transactionId = change.transactionId;
+          affectedBudgetIds.add(expected.budgetId);
+          affectedBudgetIds.add(change.transaction.budgetId);
+          continue;
+        }
+
+        const previous = nextTransactions[index];
+        nextTransactions[index] = {
+          ...change.transaction,
+          transactionId: change.transactionId,
+          sheetRow: previous.sheetRow,
+        };
+        affectedBudgetIds.add(previous.budgetId);
+        affectedBudgetIds.add(change.transaction.budgetId);
       }
 
       const nextDeclarations = reconcileDeclarationActualCosts(
@@ -2449,30 +2549,159 @@ window.TaskTracker = (() => {
         }),
       });
 
-      budgetTransactions = nextTransactions.map((transaction, index) => ({
+      const syncedTransactions = nextTransactions.map((transaction, index) => ({
         ...transaction,
-        transactionId: index + 2,
+        sheetRow: index + 2,
         synced: true,
       }));
-      budgetDeclarations = nextDeclarations;
-      let cacheError = null;
-      try {
-        await Promise.all([
-          store.setBudgetTransactions(budgetTransactions),
-          store.setBudgetDeclarations(budgetDeclarations),
-        ]);
-      } catch (error) {
-        cacheError = error.message;
-      }
+      const syncedDeclarations = nextDeclarations.map((declaration) => ({
+        ...declaration,
+        synced: true,
+        isNew: false,
+      }));
+      await store.setBudgetTransactionState(syncedTransactions, [], syncedDeclarations);
+      budgetTransactions = syncedTransactions;
+      budgetTransactionPendingChanges = [];
+      budgetDeclarations = syncedDeclarations;
       notifyBudgetTransactions();
       notifyBudgetDeclarations();
-      if (action === "delete") return { deleted: true, cacheError };
+      return true;
+    })();
+    try {
+      return await budgetTransactionSyncPromise;
+    } finally {
+      budgetTransactionSyncPromise = null;
+    }
+  }
+
+  async function mutateBudgetTransaction(action, input) {
+    if (budgetTransactionMutationInProgress) {
+      throw new Error("Another budget transaction change is already in progress. Try again when it finishes.");
+    }
+    budgetTransactionMutationInProgress = true;
+    try {
+      budgetGLAccounts = await store.getBudgetGLAccounts();
+      budgetDeclarations = await store.getBudgetDeclarations();
+      validateBudgetDeclarations(budgetDeclarations);
+      budgetTransactions = normalizeStoredBudgetTransactions(await store.getBudgetTransactions());
+      budgetTransactionPendingChanges = await store.getBudgetTransactionPendingChanges();
+      const editing = action !== "create";
+      const transactionId = editing ? String(input.transactionId) : null;
+      const transactionIndex = editing
+        ? budgetTransactions.findIndex((transaction) =>
+          String(transaction.transactionId) === transactionId)
+        : -1;
+      if (editing && transactionIndex < 0) {
+        throw new Error("This budget transaction could not be found. Reload the page and try again.");
+      }
+      const existingTransaction = editing ? budgetTransactions[transactionIndex] : null;
+      if (editing && (!input.expectedTransaction ||
+          transactionSignature(existingTransaction) !== transactionSignature(input.expectedTransaction))) {
+        throw new Error("This budget transaction changed on this device. Reload the page before editing it.");
+      }
+
+      const nextTransactions = budgetTransactions.slice();
+      const nextPendingChanges = budgetTransactionPendingChanges.slice();
+      const affectedBudgetIds = new Set();
+      let updatedTransaction = null;
+      const pendingIndex = editing
+        ? nextPendingChanges.findIndex((change) => String(change.transactionId) === transactionId)
+        : -1;
+      const existingPending = pendingIndex >= 0 ? nextPendingChanges[pendingIndex] : null;
+
+      if (action === "delete") {
+        nextTransactions.splice(transactionIndex, 1);
+        affectedBudgetIds.add(existingTransaction.budgetId);
+        if (existingPending && existingPending.action === "create") {
+          nextPendingChanges.splice(pendingIndex, 1);
+        } else {
+          const expectedTransaction = existingPending
+            ? existingPending.expectedTransaction
+            : existingTransaction;
+          const deletion = {
+            action: "delete",
+            transactionId,
+            expectedTransaction,
+          };
+          if (pendingIndex >= 0) nextPendingChanges[pendingIndex] = deletion;
+          else nextPendingChanges.push(deletion);
+        }
+      } else {
+        const budgetId = Number(input.budgetId);
+        const monthParts = transactionMonthParts(input.budgetMonth);
+        const declaration = budgetDeclarations.find((item) =>
+          item.budgetId === budgetId && monthParts &&
+          item.budgetMonth === monthParts.budgetMonth);
+        if (!declaration) {
+          throw new Error("Select a valid budget declaration for the selected budget month.");
+        }
+        updatedTransaction = transactionFromInput(input, declaration, existingTransaction);
+        if (!existingTransaction) {
+          updatedTransaction.transactionId = createBudgetTransactionId();
+          updatedTransaction.txnDateValue = budgetTransactions[0] &&
+            typeof budgetTransactions[0].txnDateValue === "number"
+            ? transactionDateSerial(updatedTransaction.txnDate)
+            : updatedTransaction.txnDate;
+        }
+        if (existingTransaction) affectedBudgetIds.add(existingTransaction.budgetId);
+        affectedBudgetIds.add(updatedTransaction.budgetId);
+        if (existingTransaction) nextTransactions[transactionIndex] = updatedTransaction;
+        else nextTransactions.push(updatedTransaction);
+
+        if (existingPending && existingPending.action === "create") {
+          nextPendingChanges[pendingIndex] = {
+            ...existingPending,
+            transaction: updatedTransaction,
+          };
+        } else {
+          const expectedTransaction = existingPending
+            ? existingPending.expectedTransaction
+            : existingTransaction;
+          const update = {
+            action: existingTransaction ? "update" : "create",
+            transactionId: updatedTransaction.transactionId,
+            ...(existingTransaction ? { expectedTransaction } : {}),
+            transaction: updatedTransaction,
+          };
+          if (pendingIndex >= 0) nextPendingChanges[pendingIndex] = update;
+          else nextPendingChanges.push(update);
+        }
+      }
+
+      const nextDeclarations = reconcileDeclarationActualCosts(
+        budgetDeclarations, nextTransactions, affectedBudgetIds
+      );
+      await store.setBudgetTransactionState(
+        nextTransactions, nextPendingChanges, nextDeclarations
+      );
+      budgetTransactions = nextTransactions;
+      budgetTransactionPendingChanges = nextPendingChanges;
+      budgetDeclarations = nextDeclarations;
+      notifyBudgetTransactions();
+      notifyBudgetDeclarations();
+
+      let synced = false;
+      let syncError = null;
+      if (googleSheetId && sheetsReady && budgetTransactionPendingChanges.length) {
+        try {
+          synced = await syncBudgetTransactionChanges();
+        } catch (error) {
+          syncError = error;
+          console.error("Budget transaction sync failed:", error);
+        }
+      }
+      if (action === "delete") return {
+        deleted: true,
+        synced,
+        queued: budgetTransactionPendingChanges.length > 0,
+        error: syncError,
+      };
       return {
         transaction: budgetTransactions.find((transaction) =>
-          transaction.transactionId === (existingTransaction
-            ? transactionIndex + 2
-            : budgetTransactions.length + 1)),
-        cacheError,
+          String(transaction.transactionId) === String(updatedTransaction.transactionId)) || updatedTransaction,
+        synced,
+        queued: budgetTransactionPendingChanges.length > 0,
+        error: syncError,
       };
     } finally {
       budgetTransactionMutationInProgress = false;
@@ -2913,6 +3142,7 @@ window.TaskTracker = (() => {
     expenseEntries = await store.getExpenseEntries();
     budgetGLAccounts = await store.getBudgetGLAccounts();
     budgetTransactions = await store.getBudgetTransactions();
+    budgetTransactionPendingChanges = await store.getBudgetTransactionPendingChanges();
     deletedBudgetGLAccountIds = new Set(await store.getDeletedBudgetGLAccountIds());
     deletedBudgetDeclarationIds = new Set(await store.getDeletedBudgetDeclarationIds());
     googleSheetId = await store.getSheetId();
@@ -2955,6 +3185,11 @@ window.TaskTracker = (() => {
               ? changes.budgetTransactions.newValue
               : [];
             notifyBudgetTransactions();
+          }
+          if (changes.budgetTransactionPendingChanges) {
+            budgetTransactionPendingChanges = Array.isArray(changes.budgetTransactionPendingChanges.newValue)
+              ? changes.budgetTransactionPendingChanges.newValue
+              : [];
           }
         }
       });

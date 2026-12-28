@@ -1,4 +1,4 @@
-.budget-transaction-page { max-width: 1280px; }
+.budget-transaction-page { width: 95%; max-width: none; }
 .budget-transaction-heading {
   display: flex; align-items: center; justify-content: space-between;
   gap: 16px; margin-bottom: 14px;
