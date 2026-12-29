@@ -13,8 +13,9 @@ window.TaskTracker = (() => {
   const GL_CATEGORIES = Object.freeze(["Assets", "Liabilities", "Equity", "Income", "Expenses"]);
   const BUDGET_ITEM_SHEET_NAME = "budget_items";
   const BUDGET_ITEM_REQUIRED_HEADERS = ["itemCode", "itemName", "itemCategory"];
-  const BUDGET_ITEM_OPTIONAL_HEADERS = ["glNumber", "glName", "glCode"];
-  const BUDGET_ITEM_HEADERS = ["itemCode", "itemName", "itemCategory", "glNumber", "glCode"];
+  const BUDGET_ITEM_OPTIONAL_HEADERS = ["itemType", "glNumber", "glName", "glCode"];
+  const BUDGET_ITEM_HEADERS = ["itemCode", "itemName", "itemCategory", "itemType", "glNumber", "glCode"];
+  const BUDGET_ITEM_TYPES = Object.freeze(["BUDGTE_ITEM", "GL_ITEM"]);
   const BUDGET_ITEM_CATEGORIES = Object.freeze(["Asset", "Liability", "Expense", "Income", "Owners Equity"]);
   const BUDGET_ITEM_GL_CATEGORIES = Object.freeze({
     Asset: "Assets",
@@ -96,6 +97,7 @@ window.TaskTracker = (() => {
   let budgetTransactions = [];
   let budgetTransactionPendingChanges = [];
   let deletedBudgetGLAccountIds = new Set();
+  let deletedBudgetItemCodes = new Set();
   let deletedBudgetDeclarationIds = new Set();
   let googleSheetId = "";
   let notesSheetReadyId = "";
@@ -561,6 +563,13 @@ window.TaskTracker = (() => {
       }
       return JSON.parse(localStorage.getItem("deletedBudgetGLAccountIds") || "[]");
     },
+    async getDeletedBudgetItemCodes() {
+      if (hasChrome) {
+        const data = await chrome.storage.local.get("deletedBudgetItemCodes");
+        return Array.isArray(data.deletedBudgetItemCodes) ? data.deletedBudgetItemCodes : [];
+      }
+      return JSON.parse(localStorage.getItem("deletedBudgetItemCodes") || "[]");
+    },
     async getDeletedBudgetDeclarationIds() {
       if (hasChrome) {
         const data = await chrome.storage.local.get("deletedBudgetDeclarationIds");
@@ -611,6 +620,17 @@ window.TaskTracker = (() => {
       if (hasChrome) await chrome.storage.local.set({ budgetItems: list });
       else localStorage.setItem("budgetItems", JSON.stringify(list));
     },
+    async setBudgetItemState(items, deletedCodes) {
+      if (hasChrome) {
+        await chrome.storage.local.set({
+          budgetItems: items,
+          deletedBudgetItemCodes: deletedCodes,
+        });
+        return;
+      }
+      localStorage.setItem("budgetItems", JSON.stringify(items));
+      localStorage.setItem("deletedBudgetItemCodes", JSON.stringify(deletedCodes));
+    },
     async setBudgetDeclarations(list) {
       if (hasChrome) await chrome.storage.local.set({ budgetDeclarations: list });
       else localStorage.setItem("budgetDeclarations", JSON.stringify(list));
@@ -639,6 +659,10 @@ window.TaskTracker = (() => {
     async setDeletedBudgetGLAccountIds(list) {
       if (hasChrome) await chrome.storage.local.set({ deletedBudgetGLAccountIds: list });
       else localStorage.setItem("deletedBudgetGLAccountIds", JSON.stringify(list));
+    },
+    async setDeletedBudgetItemCodes(list) {
+      if (hasChrome) await chrome.storage.local.set({ deletedBudgetItemCodes: list });
+      else localStorage.setItem("deletedBudgetItemCodes", JSON.stringify(list));
     },
     async setDeletedBudgetDeclarationIds(list) {
       if (hasChrome) await chrome.storage.local.set({ deletedBudgetDeclarationIds: list });
@@ -1567,6 +1591,9 @@ window.TaskTracker = (() => {
       if (!BUDGET_ITEM_CATEGORIES.includes(item.itemCategory)) {
         throw new Error(`Budget item ${item.itemCode} has an unsupported category.`);
       }
+      if (item.itemType != null && item.itemType !== "" && !BUDGET_ITEM_TYPES.includes(item.itemType)) {
+        throw new Error(`Budget item ${item.itemCode} has an unsupported item type.`);
+      }
       ["glNumber", "glCode"].forEach((field) => {
         const value = item[field];
         if (value != null && value !== "" && (!Number.isSafeInteger(value) || value < 1)) {
@@ -1585,7 +1612,7 @@ window.TaskTracker = (() => {
     const result = await sheetsRequest(sheetId, `'${BUDGET_ITEM_SHEET_NAME}'!A:Z`, { method: "GET" });
     const values = result.values || [];
     if (!values.length) {
-      await sheetsRequest(sheetId, `'${BUDGET_ITEM_SHEET_NAME}'!A1:E`, {
+      await sheetsRequest(sheetId, `'${BUDGET_ITEM_SHEET_NAME}'!A1:F`, {
         method: "PUT",
         body: JSON.stringify({ majorDimension: "ROWS", values: [BUDGET_ITEM_HEADERS] }),
       });
@@ -1626,6 +1653,8 @@ window.TaskTracker = (() => {
       const normalizedCategory = BUDGET_ITEM_CATEGORIES.find((category) =>
         category.toLocaleLowerCase() === rawItemCategory.toLocaleLowerCase());
       const itemCategory = normalizedCategory || rawItemCategory;
+      const itemTypeIndex = column("itemType");
+      const itemType = itemTypeIndex == null ? "" : String(row[itemTypeIndex] ?? "").trim();
       const glNumber = optionalInteger(row, "glNumber");
       const glNameIndex = column("glName");
       const glName = glNameIndex == null ? "" : String(row[glNameIndex] ?? "").trim();
@@ -1640,7 +1669,7 @@ window.TaskTracker = (() => {
           `on row ${rowNumber}. Use one of: ${BUDGET_ITEM_CATEGORIES.join(", ")}.`
         );
       }
-      return { itemCode, itemName, itemCategory, glNumber, glName, glCode, synced: true };
+      return { itemCode, itemName, itemCategory, itemType, glNumber, glName, glCode, synced: true };
     });
     validateBudgetItems(items);
     return { items, rowCount: values.length, headers: header };
@@ -1663,6 +1692,7 @@ window.TaskTracker = (() => {
           case "itemcode": return item.itemCode;
           case "itemname": return item.itemName;
           case "itemcategory": return item.itemCategory;
+          case "itemtype": return item.itemType || "";
           case "glnumber": return item.glNumber ?? "";
           case "glname": return item.glName || "";
           case "glcode": return item.glCode ?? "";
@@ -1682,11 +1712,19 @@ window.TaskTracker = (() => {
     return budgetItems.map((item) => ({ ...item }));
   }
 
+  function notifyBudgetItems() {
+    document.dispatchEvent(new CustomEvent("tracker:budget-items-changed", {
+      detail: { items: getBudgetItems() },
+    }));
+  }
+
   async function syncBudgetItems() {
     await ensureBudgetItemSheet(googleSheetId);
     const sheet = await readSheetBudgetItems(googleSheetId);
-    const itemsByCode = new Map(sheet.items.map((item) => [item.itemCode, item]));
-    let needsWrite = false;
+    const itemsByCode = new Map(sheet.items
+      .filter((item) => !deletedBudgetItemCodes.has(item.itemCode))
+      .map((item) => [item.itemCode, item]));
+    let needsWrite = sheet.items.some((item) => deletedBudgetItemCodes.has(item.itemCode));
     let maxCode = Math.max(
       0,
       ...sheet.items.map((item) => item.itemCode),
@@ -1694,6 +1732,7 @@ window.TaskTracker = (() => {
     );
     const localItems = [];
     budgetItems.forEach((storedItem) => {
+      if (deletedBudgetItemCodes.has(storedItem.itemCode)) return;
       let item = storedItem;
       if (item.isNew && itemsByCode.has(item.itemCode)) {
         if (maxCode >= Number.MAX_SAFE_INTEGER) {
@@ -1718,9 +1757,7 @@ window.TaskTracker = (() => {
     }
     budgetItems = mergedItems.map((item) => ({ ...item, synced: true, isNew: false }));
     await store.setBudgetItems(budgetItems);
-    document.dispatchEvent(new CustomEvent("tracker:budget-items-changed", {
-      detail: { items: getBudgetItems() },
-    }));
+    notifyBudgetItems();
     return getBudgetItems();
   }
 
@@ -1733,7 +1770,8 @@ window.TaskTracker = (() => {
 
   function previewBudgetItemCode(existingItemCode = "") {
     if (existingItemCode !== "") return Number(existingItemCode);
-    const maxCode = budgetItems.reduce((max, item) => Math.max(max, item.itemCode), 0);
+    const maxCode = [...budgetItems.map((item) => item.itemCode), ...deletedBudgetItemCodes]
+      .reduce((max, itemCode) => Math.max(max, itemCode), 0);
     if (maxCode >= Number.MAX_SAFE_INTEGER) throw new Error("No more safe numeric item codes are available.");
     return maxCode + 1;
   }
@@ -1756,6 +1794,8 @@ window.TaskTracker = (() => {
     if (itemName.length > 120) throw new Error("Budget item names must be 120 characters or fewer.");
     const itemCategory = String(input.itemCategory || "").trim();
     if (!BUDGET_ITEM_CATEGORIES.includes(itemCategory)) throw new Error("Choose a valid item category.");
+    const itemType = String(input.itemType || "").trim();
+    if (!BUDGET_ITEM_TYPES.includes(itemType)) throw new Error("Choose a valid item type.");
     const editing = input.itemCode !== "" && input.itemCode != null;
     const itemCode = editing ? Number(input.itemCode) : previewBudgetItemCode();
     if (!Number.isSafeInteger(itemCode) || itemCode < 1) throw new Error("The selected item code is invalid.");
@@ -1777,6 +1817,7 @@ window.TaskTracker = (() => {
       itemCode,
       itemName,
       itemCategory,
+      itemType,
       glNumber: glAccount ? glAccount.accountNumber : null,
       glName: glAccount ? glAccount.accountName : "",
       glCode: glAccount ? glAccount.accountId : null,
@@ -1798,6 +1839,72 @@ window.TaskTracker = (() => {
       return { item: syncedItem || { ...item }, synced: true };
     } catch (error) {
       return { item: { ...item }, synced: false, error: previousSyncError || error };
+    }
+  }
+
+  async function deleteBudgetItem(itemCode) {
+    const normalizedCode = Number(itemCode);
+    if (!Number.isSafeInteger(normalizedCode) || normalizedCode < 1) {
+      throw new Error("The selected budget item code is invalid.");
+    }
+    if (googleSheetId && !sheetsReady) {
+      throw new Error("Reconnect to Google Sheets before deleting a budget item so its references can be checked.");
+    }
+
+    if (googleSheetId) {
+      try {
+        await syncBudgetItems();
+      } catch (error) {
+        throw new Error(`Could not verify the budget item. Nothing was deleted: ${error.message}`);
+      }
+    } else {
+      budgetItems = await store.getBudgetItems();
+    }
+
+    const item = budgetItems.find((current) => current.itemCode === normalizedCode);
+    if (!item) throw new Error("The selected budget item could not be found.");
+
+    let declarations;
+    let transactions;
+    try {
+      if (googleSheetId && sheetsReady) {
+        [declarations, transactions] = await Promise.all([
+          loadBudgetDeclarations(),
+          loadBudgetTransactions(),
+        ]);
+      } else {
+        [declarations, transactions] = await Promise.all([
+          store.getBudgetDeclarations(),
+          store.getBudgetTransactions(),
+        ]);
+      }
+    } catch (error) {
+      throw new Error(`Could not verify references to this budget item. Nothing was deleted: ${error.message}`);
+    }
+
+    const hasDeclarations = declarations.some((declaration) =>
+      Number(declaration.itemCode) === normalizedCode);
+    const hasTransactions = transactions.some((transaction) =>
+      Number(transaction.itemCode) === normalizedCode);
+    if (hasDeclarations || hasTransactions) {
+      const recordTypes = [
+        ...(hasDeclarations ? ["budget declarations"] : []),
+        ...(hasTransactions ? ["budget transactions"] : []),
+      ].join(" and ");
+      throw new Error(`Cannot delete "${item.itemName}" because it is used by existing ${recordTypes}.`);
+    }
+
+    deletedBudgetItemCodes.add(normalizedCode);
+    budgetItems = budgetItems.filter((current) => current.itemCode !== normalizedCode);
+    await store.setBudgetItemState(budgetItems, [...deletedBudgetItemCodes]);
+    notifyBudgetItems();
+
+    if (!googleSheetId || !sheetsReady) return { synced: false };
+    try {
+      await syncBudgetItems();
+      return { synced: true };
+    } catch (error) {
+      return { synced: false, error };
     }
   }
 
@@ -3146,6 +3253,7 @@ window.TaskTracker = (() => {
     budgetTransactions = await store.getBudgetTransactions();
     budgetTransactionPendingChanges = await store.getBudgetTransactionPendingChanges();
     deletedBudgetGLAccountIds = new Set(await store.getDeletedBudgetGLAccountIds());
+    deletedBudgetItemCodes = new Set(await store.getDeletedBudgetItemCodes());
     deletedBudgetDeclarationIds = new Set(await store.getDeletedBudgetDeclarationIds());
     googleSheetId = await store.getSheetId();
     deletedTaskIds = new Set(await store.getDeletedTaskIds());
@@ -3172,6 +3280,15 @@ window.TaskTracker = (() => {
           }
           if (changes.deletedBudgetGLAccountIds) {
             deletedBudgetGLAccountIds = new Set(changes.deletedBudgetGLAccountIds.newValue || []);
+          }
+          if (changes.deletedBudgetItemCodes) {
+            deletedBudgetItemCodes = new Set(changes.deletedBudgetItemCodes.newValue || []);
+          }
+          if (changes.budgetItems) {
+            budgetItems = Array.isArray(changes.budgetItems.newValue)
+              ? changes.budgetItems.newValue
+              : [];
+            notifyBudgetItems();
           }
           if (changes.deletedBudgetDeclarationIds) {
             deletedBudgetDeclarationIds = new Set(changes.deletedBudgetDeclarationIds.newValue || []);
@@ -3235,7 +3352,7 @@ window.TaskTracker = (() => {
   }
 
   return {
-    STATUSES, GL_CATEGORIES, BUDGET_ITEM_CATEGORIES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
+    STATUSES, GL_CATEGORIES, BUDGET_ITEM_CATEGORIES, BUDGET_ITEM_TYPES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
     nextTaskId, assignNumericTaskIds, updatePagination,
     pretty, dayCount, esc, isOverdue, badge, toast, download,
     init, subscribe, getTasks: () => tasks.slice(), saveTasks,
@@ -3252,7 +3369,7 @@ window.TaskTracker = (() => {
     getBudgetItemGLAccounts: (category) => budgetItemGLAccounts(category).map((account) => ({ ...account })),
     getBudgetTransactionGLAccounts: (category) =>
       budgetTransactionGLAccounts(category).map((account) => ({ ...account })),
-    previewBudgetItemCode, saveBudgetItem,
+    previewBudgetItemCode, saveBudgetItem, deleteBudgetItem,
     loadBudgetDeclarations, getBudgetDeclarations,
     previewBudgetDeclarationId, saveBudgetDeclaration, deleteBudgetDeclaration,
     loadBudgetTransactions, getBudgetTransactions, saveBudgetTransaction, deleteBudgetTransaction,

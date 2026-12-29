@@ -2,11 +2,12 @@
 
 const PAGE_SIZE = 15;
 const {
-  $, esc, BUDGET_ITEM_CATEGORIES, loadBudgetGLAccounts, getBudgetGLAccounts,
+  $, esc, BUDGET_ITEM_CATEGORIES, BUDGET_ITEM_TYPES, loadBudgetGLAccounts, getBudgetGLAccounts,
   getBudgetItemGLAccounts, loadBudgetItems, getBudgetItems, previewBudgetItemCode,
-  saveBudgetItem, isGoogleSheetsReady,
+  saveBudgetItem, deleteBudgetItem, isGoogleSheetsReady,
 } = TaskTracker;
 const categorySelect = $("budget-item-category");
+const itemTypeSelect = $("budget-item-type");
 const categoryFilter = $("budget-item-category-filter");
 const nameFilter = $("budget-item-name-filter");
 const glSelect = $("budget-item-gl");
@@ -15,7 +16,6 @@ const itemNameInput = $("budget-item-name");
 const form = $("budget-item-form");
 const dialog = $("budget-item-dialog");
 const saveButton = $("budget-item-save");
-const editButton = $("budget-item-edit");
 const cancelButton = $("budget-item-cancel");
 const status = $("budget-item-status");
 const pageStatus = $("budget-item-page-status");
@@ -50,11 +50,12 @@ function isEditable() {
 function updateActions() {
   const editable = isEditable();
   const hasCategory = Boolean(categorySelect.value);
+  const hasRequiredFields = Boolean(itemNameInput.value.trim() && hasCategory && itemTypeSelect.value);
   itemNameInput.disabled = !editable;
   categorySelect.disabled = !editable;
+  itemTypeSelect.disabled = !editable;
   glSelect.disabled = !editable || !hasCategory || !getBudgetItemGLAccounts(categorySelect.value).length;
-  editButton.disabled = !dataReady || mode !== "view";
-  saveButton.disabled = !dataReady || !editable || !hasCategory;
+  saveButton.disabled = !dataReady || !editable || !hasRequiredFields;
 }
 
 function setGLOptions(category, selectedCode = "") {
@@ -91,15 +92,17 @@ function renderItems() {
   tbody.innerHTML = pageItems.map((item) => {
     const account = accounts.find((candidate) => candidate.accountId === item.glCode) ||
       accounts.find((candidate) => item.glNumber != null && candidate.accountNumber === item.glNumber);
-    const selected = item.itemCode === selectedItemCode;
-    return `<tr class="${selected ? "selected" : ""}">
+    return `<tr>
       <td>${esc(item.itemCode)}</td>
       <td>${esc(item.itemName)}</td>
       <td>${esc(item.itemCategory)}</td>
       <td>${item.glNumber == null ? "" : esc(Number(item.glNumber).toLocaleString("en-US"))}</td>
       <td>${item.glCode == null ? "" : esc(item.glCode)}</td>
       <td>${esc(account ? account.accountName : item.glName || "")}</td>
-      <td><button type="button" class="ghost" data-select-item-code="${esc(item.itemCode)}">${selected ? "Selected" : "Select"}</button></td>
+      <td><div class="budget-item-row-actions">
+        <button type="button" class="ghost" data-edit-item-code="${esc(item.itemCode)}">Edit</button>
+        <button type="button" class="ghost danger" data-delete-item-code="${esc(item.itemCode)}">Delete</button>
+      </div></td>
     </tr>`;
   }).join("");
   const emptyMessage = $("budget-items-empty");
@@ -154,6 +157,7 @@ function selectItem(itemCode) {
   itemCodeInput.value = String(item.itemCode);
   itemNameInput.value = item.itemName;
   categorySelect.value = item.itemCategory;
+  itemTypeSelect.value = item.itemType || "";
   const matchingGLAccount = accounts.find((account) => account.accountId === item.glCode) ||
     accounts.find((account) => item.glNumber != null && account.accountNumber === item.glNumber);
   setGLOptions(item.itemCategory, matchingGLAccount ? matchingGLAccount.accountId : item.glCode);
@@ -162,6 +166,19 @@ function selectItem(itemCode) {
   setStatus("");
   renderItems();
   updateActions();
+}
+
+function openEditItem(itemCode) {
+  selectItem(itemCode);
+  if (selectedItemCode == null) return;
+  dialogReturnItemCode = selectedItemCode;
+  mode = "edit";
+  setPageStatus("");
+  $("budget-item-form-title").textContent = "Edit budget item";
+  $("budget-item-form-help").textContent = "Item code cannot be changed.";
+  setStatus("");
+  updateActions();
+  dialog.showModal();
 }
 
 async function loadBudgetItemData() {
@@ -210,6 +227,9 @@ async function loadBudgetItemData() {
 categorySelect.innerHTML = `<option value="">Select a category</option>${BUDGET_ITEM_CATEGORIES.map((category) =>
   `<option value="${esc(category)}">${esc(category)}</option>`
 ).join("")}`;
+itemTypeSelect.innerHTML = `<option value="">Select an item type</option>${BUDGET_ITEM_TYPES.map((itemType) =>
+  `<option value="${esc(itemType)}">${esc(itemType)}</option>`
+).join("")}`;
 categoryFilter.insertAdjacentHTML("beforeend", BUDGET_ITEM_CATEGORIES.map((category) =>
   `<option value="${esc(category)}">${esc(category)}</option>`
 ).join(""));
@@ -217,6 +237,8 @@ setGLOptions("", "");
 
 categoryFilter.addEventListener("change", applyItemFilters);
 nameFilter.addEventListener("input", applyItemFilters);
+itemNameInput.addEventListener("input", updateActions);
+itemTypeSelect.addEventListener("change", updateActions);
 categorySelect.addEventListener("change", () => {
   setGLOptions(categorySelect.value);
   if (categorySelect.value && !getBudgetItemGLAccounts(categorySelect.value).length) {
@@ -227,8 +249,10 @@ categorySelect.addEventListener("change", () => {
 });
 
 $("budget-items-table").addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-select-item-code]");
-  if (button) selectItem(button.dataset.selectItemCode);
+  const edit = event.target.closest("button[data-edit-item-code]");
+  const remove = event.target.closest("button[data-delete-item-code]");
+  if (edit) openEditItem(edit.dataset.editItemCode);
+  else if (remove) void removeBudgetItem(remove.dataset.deleteItemCode);
 });
 
 $("budget-item-new").addEventListener("click", openNewItem);
@@ -237,17 +261,6 @@ $("budget-items-pagination").addEventListener("click", (event) => {
   if (!action) return;
   page += action === "next" ? 1 : -1;
   renderItems();
-});
-editButton.addEventListener("click", () => {
-  if (mode !== "view") return;
-  dialogReturnItemCode = selectedItemCode;
-  mode = "edit";
-  setPageStatus("");
-  $("budget-item-form-title").textContent = "Edit budget item";
-  $("budget-item-form-help").textContent = "Item code cannot be changed.";
-  setStatus("");
-  updateActions();
-  dialog.showModal();
 });
 function closeItemDialog() {
   const returnItemCode = dialogReturnItemCode;
@@ -265,6 +278,32 @@ $("budget-item-back").addEventListener("click", () => {
   TaskTracker.navigate("app.html?route=budget-dashboard");
 });
 
+async function removeBudgetItem(itemCode) {
+  const item = items.find((current) => current.itemCode === Number(itemCode));
+  if (!item || !window.confirm(`Delete budget item "${item.itemName}"? Items used by declarations or transactions cannot be deleted.`)) {
+    return;
+  }
+  try {
+    const result = await deleteBudgetItem(item.itemCode);
+    items = getBudgetItems();
+    if (selectedItemCode === item.itemCode) {
+      selectedItemCode = null;
+      mode = "new";
+    }
+    renderItems();
+    updateActions();
+    if (result.error) {
+      setPageStatus(`Deleted on this device, but Google Sheets sync failed: ${result.error.message}`, "error");
+    } else if (result.synced) {
+      setPageStatus("Budget item deleted from Google Sheets.", "success");
+    } else {
+      setPageStatus("Budget item deleted on this device; it will sync when Google Sheets is connected.");
+    }
+  } catch (error) {
+    setPageStatus(error.message, "error");
+  }
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!form.reportValidity()) return;
@@ -274,6 +313,7 @@ form.addEventListener("submit", async (event) => {
       itemCode: mode === "edit" ? String(selectedItemCode) : "",
       itemName: itemNameInput.value,
       itemCategory: categorySelect.value,
+      itemType: itemTypeSelect.value,
       glCode: glSelect.value,
     });
     items = getBudgetItems();

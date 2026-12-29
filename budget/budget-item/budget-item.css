@@ -14,8 +14,8 @@
 #budget-items-table th, #budget-items-table td { padding: 4px 8px; text-align: left; }
 #budget-items-table th { color: var(--muted); font-size: 12px; }
 #budget-items-table tbody button { height: 28px; padding: 0 8px; font-size: 12px; }
-#budget-items-table tbody tr.selected { background: var(--accent-soft); }
 #budget-items-table td:last-child { text-align: right; }
+.budget-item-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .budget-item-empty { margin: 18px 0; color: var(--muted); text-align: center; }
 #budget-item-dialog { max-height: 90vh; overflow-y: auto; }
 .budget-item-form { display: grid; gap: 12px; }

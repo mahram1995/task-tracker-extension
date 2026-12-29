@@ -6,7 +6,6 @@
     </div>
     <div class="budget-item-actions">
       <button id="budget-item-new" class="primary" type="button">Add new item</button>
-      <button id="budget-item-edit" class="primary" type="button" disabled>Edit</button>
       <button id="budget-item-back" class="primary" type="button">Back</button>
     </div>
   </div>
@@ -29,7 +28,7 @@
             <th>GL number</th>
             <th>GL code</th>
             <th>GL name</th>
-            <th></th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -55,6 +54,9 @@
     </label>
     <label for="budget-item-category">Item category
       <select id="budget-item-category" required></select>
+    </label>
+    <label for="budget-item-type">Item type
+      <select id="budget-item-type" required></select>
     </label>
     <label for="budget-item-gl">GL account (optional)
       <select id="budget-item-gl" disabled></select>
