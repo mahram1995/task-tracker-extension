@@ -1,7 +1,7 @@
 "use strict";
 
 const {
-  $, esc, today, loadBudgetGLAccounts, getBudgetGLAccounts, getBudgetItemGLAccounts,
+  $, esc, today, loadBudgetGLAccounts, getBudgetGLAccounts, getBudgetTransactionGLAccounts,
   loadBudgetDeclarations, getBudgetDeclarations, loadBudgetTransactions,
   getBudgetTransactions, saveBudgetTransaction, deleteBudgetTransaction,
   isGoogleSheetsReady,
@@ -170,9 +170,7 @@ function selectedGlNumberFromTransaction(transaction, declaration) {
 
 function updateGLOptions(selectedNumber = "") {
   const declaration = selectedDeclaration();
-  const accounts = declaration
-    ? getBudgetItemGLAccounts(categoryKey(declaration.category) === "asset" ? "Owners Equity" : "Asset")
-    : [];
+  const accounts = declaration ? getBudgetTransactionGLAccounts(declaration.category) : [];
   const sorted = accounts.sort((first, second) =>
     first.accountNumber - second.accountNumber ||
     first.accountName.localeCompare(second.accountName));

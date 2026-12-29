@@ -2340,8 +2340,10 @@ window.TaskTracker = (() => {
 
   function budgetTransactionGLAccounts(category) {
     const categoryKey = String(category || "").toLowerCase().replace(/[^a-z]/g, "");
-    const glCategory = categoryKey === "asset" ? "Owners Equity" : "Asset";
-    return budgetItemGLAccounts(glCategory);
+    const categories = categoryKey === "asset" ? ["Owners Equity", "Asset"] : ["Asset"];
+    return [...new Map(categories.flatMap((glCategory) =>
+      budgetItemGLAccounts(glCategory)).map((account) =>
+      [Number(account.accountNumber), account])).values()];
   }
 
   function transactionFromInput(input, declaration, existingTransaction) {
@@ -3248,6 +3250,8 @@ window.TaskTracker = (() => {
     loadBudgetItems, getBudgetItems,
     getBudgetItemGLNumber,
     getBudgetItemGLAccounts: (category) => budgetItemGLAccounts(category).map((account) => ({ ...account })),
+    getBudgetTransactionGLAccounts: (category) =>
+      budgetTransactionGLAccounts(category).map((account) => ({ ...account })),
     previewBudgetItemCode, saveBudgetItem,
     loadBudgetDeclarations, getBudgetDeclarations,
     previewBudgetDeclarationId, saveBudgetDeclaration, deleteBudgetDeclaration,
