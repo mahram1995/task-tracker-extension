@@ -14,23 +14,30 @@
     </div>
   </div>
   <div class="budget-transaction-filters" role="group" aria-label="Filter budget transactions">
-    <label for="budget-transaction-item-filter">Budget item
-      <select id="budget-transaction-item-filter" aria-label="Filter by budget item"></select>
-    </label>
-    <label for="budget-transaction-category-filter">Category
-      <select id="budget-transaction-category-filter" aria-label="Filter by category">
-        <option value="">All categories</option>
-        <option value="asset">Asset</option>
-        <option value="expense">Expense</option>
-        <option value="income">Income</option>
-        <option value="liability">Liability</option>
-        <option value="ownersequity">Owner's equity</option>
-      </select>
-    </label>
-    <label class="budget-transaction-search-filter" for="budget-transaction-description-filter">Description
-      <input id="budget-transaction-description-filter" type="search"
-        placeholder="Search description" aria-label="Search description">
-    </label>
+    <div id="budget-transaction-item-filter-picker"
+      class="budget-transaction-item-filter-picker budget-transaction-item-picker">
+      <button id="budget-transaction-item-filter-trigger" class="budget-transaction-item-trigger"
+        type="button" aria-label="Filter by budget item" aria-haspopup="listbox" aria-expanded="false"
+        aria-controls="budget-transaction-item-filter-results">All budget items</button>
+      <div id="budget-transaction-item-filter-popup" class="budget-transaction-item-popup" hidden>
+        <input id="budget-transaction-item-filter-search" type="search"
+          placeholder="Search budget items by name" aria-label="Search budget items by name"
+          autocomplete="off">
+        <div id="budget-transaction-item-filter-results" class="budget-transaction-item-results"
+          role="listbox" aria-label="Budget items for selected month"></div>
+      </div>
+      <select id="budget-transaction-item-filter" aria-hidden="true" tabindex="-1" hidden></select>
+    </div>
+    <select id="budget-transaction-category-filter" aria-label="Filter by category">
+      <option value="">All categories</option>
+      <option value="asset">Asset</option>
+      <option value="expense">Expense</option>
+      <option value="income">Income</option>
+      <option value="liability">Liability</option>
+      <option value="ownersequity">Owner's equity</option>
+    </select>
+    <input id="budget-transaction-description-filter" type="search"
+      placeholder="Search description" aria-label="Search description">
     <label class="budget-transaction-month-filter" for="budget-transaction-month">Budget month
       <select id="budget-transaction-month" aria-label="Filter by budget month"></select>
     </label>

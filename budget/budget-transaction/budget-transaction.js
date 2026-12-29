@@ -8,6 +8,11 @@ const {
 } = TaskTracker;
 const monthFilter = $("budget-transaction-month");
 const budgetItemFilter = $("budget-transaction-item-filter");
+const budgetItemFilterPicker = $("budget-transaction-item-filter-picker");
+const budgetItemFilterTrigger = $("budget-transaction-item-filter-trigger");
+const budgetItemFilterPopup = $("budget-transaction-item-filter-popup");
+const budgetItemFilterSearch = $("budget-transaction-item-filter-search");
+const budgetItemFilterResults = $("budget-transaction-item-filter-results");
 const categoryFilter = $("budget-transaction-category-filter");
 const descriptionFilter = $("budget-transaction-description-filter");
 const formMonth = $("budget-transaction-form-month");
@@ -95,15 +100,44 @@ function setMonthOptions(select, selectedValue) {
 
 function setBudgetItemFilterOptions(selectedValue = budgetItemFilter.value) {
   const monthItems = declarations
-    .filter((declaration) => declaration.budgetMonth === monthFilter.value)
-    .sort((first, second) => first.itemName.localeCompare(second.itemName) ||
-      first.budgetId - second.budgetId);
+    .filter((declaration) => declaration.budgetMonth === monthFilter.value);
   budgetItemFilter.innerHTML = `<option value="">All budget items</option>` +
     monthItems.map((declaration) =>
       `<option value="${esc(declaration.budgetId)}">${esc(declaration.itemName)}</option>`
     ).join("");
   budgetItemFilter.value = monthItems.some((declaration) =>
     String(declaration.budgetId) === String(selectedValue)) ? String(selectedValue) : "";
+  const selectedDeclaration = monthItems.find((declaration) =>
+    String(declaration.budgetId) === budgetItemFilter.value);
+  budgetItemFilterTrigger.textContent = selectedDeclaration
+    ? selectedDeclaration.itemName
+    : "All budget items";
+  renderBudgetItemFilterResults();
+}
+
+function renderBudgetItemFilterResults() {
+  const query = budgetItemFilterSearch.value.trim().toLocaleLowerCase();
+  const monthItems = declarations.filter((declaration) =>
+    declaration.budgetMonth === monthFilter.value);
+  const matches = monthItems.filter((declaration) => {
+    return !query || declaration.itemName.toLocaleLowerCase().includes(query);
+  });
+  budgetItemFilterResults.innerHTML = `<button type="button"
+    class="budget-transaction-item-option" role="option"
+    aria-selected="${!budgetItemFilter.value}" data-budget-filter-id="">All budget items</button>` +
+    (matches.length
+      ? matches.map((declaration) => `<button type="button" class="budget-transaction-item-option"
+        role="option" aria-selected="${String(declaration.budgetId) === budgetItemFilter.value}"
+        data-budget-filter-id="${esc(declaration.budgetId)}">
+        ${esc(declaration.itemName)}
+      </button>`).join("")
+      : '<p class="budget-transaction-item-empty" role="option" aria-disabled="true">No matching budget items.</p>');
+}
+
+function closeBudgetItemFilterPicker(returnFocus = false) {
+  budgetItemFilterPopup.hidden = true;
+  budgetItemFilterTrigger.setAttribute("aria-expanded", "false");
+  if (returnFocus) budgetItemFilterTrigger.focus();
 }
 
 function renderItemResults() {
@@ -336,6 +370,32 @@ monthFilter.addEventListener("change", () => {
 budgetItemFilter.addEventListener("change", renderTransactions);
 categoryFilter.addEventListener("change", renderTransactions);
 descriptionFilter.addEventListener("input", renderTransactions);
+budgetItemFilterTrigger.addEventListener("click", () => {
+  budgetItemFilterPopup.hidden = false;
+  budgetItemFilterTrigger.setAttribute("aria-expanded", "true");
+  budgetItemFilterSearch.value = "";
+  renderBudgetItemFilterResults();
+  budgetItemFilterSearch.focus();
+});
+budgetItemFilterSearch.addEventListener("input", renderBudgetItemFilterResults);
+budgetItemFilterSearch.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeBudgetItemFilterPicker(true);
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    budgetItemFilterResults.querySelector(".budget-transaction-item-option")?.focus();
+  }
+});
+budgetItemFilterResults.addEventListener("click", (event) => {
+  const option = event.target.closest("button[data-budget-filter-id]");
+  if (!option) return;
+  budgetItemFilter.value = option.dataset.budgetFilterId;
+  budgetItemFilterSearch.value = "";
+  setBudgetItemFilterOptions(budgetItemFilter.value);
+  closeBudgetItemFilterPicker(true);
+  renderTransactions();
+});
 formMonth.addEventListener("change", () => updatePicker());
 itemSelect.addEventListener("change", () => updatePicker(itemSelect.value));
 glSelect.addEventListener("change", updateActions);
@@ -365,6 +425,7 @@ itemResults.addEventListener("click", (event) => {
 });
 document.addEventListener("click", (event) => {
   if (!itemPicker.contains(event.target)) closeItemPicker();
+  if (!budgetItemFilterPicker.contains(event.target)) closeBudgetItemFilterPicker();
 });
 $("budget-transaction-new").addEventListener("click", () => {
   if (!saving) openNewTransaction();
