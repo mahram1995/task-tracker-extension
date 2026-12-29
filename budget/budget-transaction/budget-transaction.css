@@ -12,11 +12,13 @@
   display: flex; align-items: center; gap: 8px;
   font-size: 13px; font-weight: 600;
 }
-.budget-transaction-filters select {
+.budget-transaction-filters select, .budget-transaction-filters input {
   min-width: 140px; height: 36px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: 8px;
   background: var(--surface); color: var(--ink); font: inherit;
 }
+.budget-transaction-search-filter input { min-width: 200px; }
+.budget-transaction-month-filter { margin-left: auto; }
 .budget-transaction-list-panel { min-width: 0; }
 .budget-transaction-table-wrap { overflow-x: auto; }
 #budget-transactions-table { width: 100%; min-width: 1000px; border-collapse: collapse; }
@@ -81,5 +83,11 @@
   .budget-transaction-heading { align-items: flex-start; flex-direction: column; }
   .budget-transaction-actions { flex-wrap: wrap; }
   .budget-transaction-filters { display: grid; grid-template-columns: 1fr; }
-  .budget-transaction-filters label { display: grid; grid-template-columns: 100px minmax(0, 1fr); }
+  .budget-transaction-filters label {
+    display: grid; grid-template-columns: 100px minmax(0, 1fr);
+    margin-left: 0;
+  }
+  .budget-transaction-filters select, .budget-transaction-filters input {
+    min-width: 0; width: 100%;
+  }
 }

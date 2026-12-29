@@ -7,6 +7,9 @@ const {
   isGoogleSheetsReady,
 } = TaskTracker;
 const monthFilter = $("budget-transaction-month");
+const budgetItemFilter = $("budget-transaction-item-filter");
+const categoryFilter = $("budget-transaction-category-filter");
+const descriptionFilter = $("budget-transaction-description-filter");
 const formMonth = $("budget-transaction-form-month");
 const itemSelect = $("budget-transaction-item");
 const itemPicker = $("budget-transaction-item-picker");
@@ -27,6 +30,7 @@ const saveLabel = $("budget-transaction-save-label");
 const cancelButton = $("budget-transaction-cancel");
 const formStatus = $("budget-transaction-form-status");
 const pageStatus = $("budget-transaction-page-status");
+const refreshButton = $("budget-transaction-refresh");
 const tbody = $("budget-transactions-table").querySelector("tbody");
 let declarations = [];
 let transactions = [];
@@ -35,6 +39,7 @@ let selectableDeclarations = [];
 let editingTransaction = null;
 let loading = false;
 let saving = false;
+let refreshing = false;
 
 function monthValue(date = new Date()) {
   return `${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
@@ -86,6 +91,19 @@ function setMonthOptions(select, selectedValue) {
   select.value = months.includes(selectedValue)
     ? selectedValue
     : months.includes(currentMonth) ? currentMonth : months[months.length - 1];
+}
+
+function setBudgetItemFilterOptions(selectedValue = budgetItemFilter.value) {
+  const monthItems = declarations
+    .filter((declaration) => declaration.budgetMonth === monthFilter.value)
+    .sort((first, second) => first.itemName.localeCompare(second.itemName) ||
+      first.budgetId - second.budgetId);
+  budgetItemFilter.innerHTML = `<option value="">All budget items</option>` +
+    monthItems.map((declaration) =>
+      `<option value="${esc(declaration.budgetId)}">${esc(declaration.itemName)}</option>`
+    ).join("");
+  budgetItemFilter.value = monthItems.some((declaration) =>
+    String(declaration.budgetId) === String(selectedValue)) ? String(selectedValue) : "";
 }
 
 function renderItemResults() {
@@ -157,6 +175,8 @@ function updatePicker(selectedBudgetId = "") {
 function updateActions() {
   const declaration = selectedDeclaration();
   $("budget-transaction-new").disabled = saving;
+  refreshButton.disabled = saving || loading;
+  refreshButton.textContent = refreshing ? "Refreshing..." : "Refresh";
   formMonth.disabled = saving;
   itemSearch.disabled = saving;
   dateInput.disabled = saving;
@@ -184,8 +204,15 @@ function glLabel(glNumber) {
 }
 
 function filteredTransactions() {
+  const itemId = budgetItemFilter.value;
+  const category = categoryFilter.value;
+  const description = descriptionFilter.value.trim().toLocaleLowerCase();
   return transactions
     .filter((transaction) => transaction.budgetMonth === monthFilter.value)
+    .filter((transaction) => !itemId || String(transaction.budgetId) === itemId)
+    .filter((transaction) => !category || categoryKey(transaction.category) === category)
+    .filter((transaction) => !description ||
+      String(transaction.description || "").toLocaleLowerCase().includes(description))
     .sort((first, second) =>
       String(second.txnDate).localeCompare(String(first.txnDate)) ||
       String(second.transactionId).localeCompare(String(first.transactionId)));
@@ -208,9 +235,13 @@ function renderTransactions() {
   </tr>`).join("");
   const empty = $("budget-transactions-empty");
   empty.hidden = visible.length > 0;
-  empty.textContent = transactions.length
-    ? "No budget transactions for this month."
-    : "No budget transactions have been recorded.";
+  const hasMonthTransactions = transactions.some((transaction) =>
+    transaction.budgetMonth === monthFilter.value);
+  empty.textContent = hasMonthTransactions
+    ? "No transactions match the selected filters."
+    : transactions.length
+      ? "No budget transactions for this month."
+      : "No budget transactions have been recorded.";
   updateActions();
 }
 
@@ -244,7 +275,7 @@ function openEditTransaction(transactionId) {
   dialog.showModal();
 }
 
-async function loadData() {
+async function loadData({ refresh = false } = {}) {
   if (loading) return;
   loading = true;
   updateActions();
@@ -271,6 +302,7 @@ async function loadData() {
     }
     glAccounts = getBudgetGLAccounts();
     setMonthOptions(monthFilter, monthFilter.value || monthValue());
+    setBudgetItemFilterOptions();
     setMonthOptions(formMonth, monthFilter.value);
     updatePicker();
     renderTransactions();
@@ -283,7 +315,9 @@ async function loadData() {
     } else if (!isGoogleSheetsReady()) {
       setStatus(pageStatus, "Offline mode: transactions are saved on this device and will sync when Google Sheets is connected.");
     } else {
-      setStatus(pageStatus, `${transactions.length} budget transaction(s) loaded from Google Sheets.`);
+      setStatus(pageStatus, refresh
+        ? `${transactions.length} budget transaction(s) refreshed from Google Sheets.`
+        : `${transactions.length} budget transaction(s) loaded from Google Sheets.`);
     }
   } finally {
     loading = false;
@@ -292,12 +326,16 @@ async function loadData() {
 }
 
 monthFilter.addEventListener("change", () => {
+  setBudgetItemFilterOptions("");
   renderTransactions();
   if (dialog.open && !editingTransaction) {
     setMonthOptions(formMonth, monthFilter.value);
     updatePicker();
   }
 });
+budgetItemFilter.addEventListener("change", renderTransactions);
+categoryFilter.addEventListener("change", renderTransactions);
+descriptionFilter.addEventListener("input", renderTransactions);
 formMonth.addEventListener("change", () => updatePicker());
 itemSelect.addEventListener("change", () => updatePicker(itemSelect.value));
 glSelect.addEventListener("change", updateActions);
@@ -330,6 +368,25 @@ document.addEventListener("click", (event) => {
 });
 $("budget-transaction-new").addEventListener("click", () => {
   if (!saving) openNewTransaction();
+});
+refreshButton.addEventListener("click", async () => {
+  if (loading || saving) return;
+  if (!isGoogleSheetsReady()) {
+    setStatus(pageStatus, "Connect Google Sheets before refreshing transactions.", "error");
+    return;
+  }
+  refreshing = true;
+  setStatus(pageStatus, "Refreshing transactions from Google Sheets...");
+  updateActions();
+  try {
+    await loadData({ refresh: true });
+  } catch (error) {
+    console.error("Could not refresh budget transactions:", error);
+    setStatus(pageStatus, `Could not refresh from Google Sheets: ${error.message}`, "error");
+  } finally {
+    refreshing = false;
+    updateActions();
+  }
 });
 $("budget-transaction-back").addEventListener("click", () =>
   TaskTracker.navigate("app.html?route=budget-dashboard"));
@@ -435,6 +492,7 @@ document.addEventListener("tracker:budget-transactions-changed", (event) => {
 });
 document.addEventListener("tracker:budget-declarations-changed", (event) => {
   declarations = event.detail.declarations;
+  setBudgetItemFilterOptions();
   if (dialog.open && !editingTransaction) updatePicker(itemSelect.value);
 });
 

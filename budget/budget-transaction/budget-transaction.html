@@ -9,11 +9,29 @@
     </div>
     <div class="budget-transaction-actions">
       <button id="budget-transaction-new" class="primary" type="button">Add New</button>
+      <button id="budget-transaction-refresh" class="primary" type="button">Refresh</button>
       <button id="budget-transaction-back" class="primary" type="button">Back</button>
     </div>
   </div>
   <div class="budget-transaction-filters" role="group" aria-label="Filter budget transactions">
-    <label for="budget-transaction-month">Budget month
+    <label for="budget-transaction-item-filter">Budget item
+      <select id="budget-transaction-item-filter" aria-label="Filter by budget item"></select>
+    </label>
+    <label for="budget-transaction-category-filter">Category
+      <select id="budget-transaction-category-filter" aria-label="Filter by category">
+        <option value="">All categories</option>
+        <option value="asset">Asset</option>
+        <option value="expense">Expense</option>
+        <option value="income">Income</option>
+        <option value="liability">Liability</option>
+        <option value="ownersequity">Owner's equity</option>
+      </select>
+    </label>
+    <label class="budget-transaction-search-filter" for="budget-transaction-description-filter">Description
+      <input id="budget-transaction-description-filter" type="search"
+        placeholder="Search description" aria-label="Search description">
+    </label>
+    <label class="budget-transaction-month-filter" for="budget-transaction-month">Budget month
       <select id="budget-transaction-month" aria-label="Filter by budget month"></select>
     </label>
   </div>
