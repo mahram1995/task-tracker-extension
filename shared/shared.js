@@ -27,7 +27,7 @@ window.TaskTracker = (() => {
   const BUDGET_ITEM_PARENT_GL_CODES = new Set([10000000, 20000000, 30000000, 40000000, 50000000]);
   const BUDGET_DECLARATION_SHEET_NAME = "budget";
   const BUDGET_DECLARATION_HEADERS = [
-    "budgetId", "budgetMonth", "itemCode", "glNumber", "itemName",
+    "budgetId", "budgetMonth", "itemCode", "itemType", "glNumber", "itemName",
     "category", "expectedCost", "actualCost", "year", "month",
   ];
   const BUDGET_TRANSACTION_SHEET_NAME = "budget_transaction";
@@ -2128,6 +2128,10 @@ window.TaskTracker = (() => {
     const headers = [...sheetHeaders];
     const normalizeHeader = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
     if (!headers.some((name) => normalizeHeader(name) === "month")) headers.push("month");
+    if (!headers.some((name) => normalizeHeader(name) === "itemtype") &&
+        declarations.some((declaration) => declaration.itemType)) {
+      headers.push("itemType");
+    }
     const values = [
       headers,
       ...declarations.map((declaration) => headers.map((name) => {
@@ -2135,6 +2139,7 @@ window.TaskTracker = (() => {
           case "budgetid": return declaration.budgetId;
           case "budgetmonth": return declaration.budgetMonth;
           case "itemcode": return declaration.itemCode;
+          case "itemtype": return declaration.itemType || "";
           case "itemname": return declaration.itemName;
           case "glnumber": return declaration.glNumber ?? "";
           case "category":
@@ -2210,6 +2215,7 @@ window.TaskTracker = (() => {
       budgetId: ["budgetId"],
       budgetMonth: ["budgetMonth"],
       itemCode: ["itemCode"],
+      itemType: ["itemType"],
       itemName: ["itemName"],
       glNumber: ["glNumber"],
       category: ["category", "itemCategory"],
@@ -2246,6 +2252,7 @@ window.TaskTracker = (() => {
       const cell = (field) => row[columns[field]];
       const budgetId = parseBudgetGLInteger(cell("budgetId"));
       const itemCode = parseBudgetGLInteger(cell("itemCode"));
+      const itemType = columns.itemType == null ? "" : String(cell("itemType") ?? "").trim();
       const itemName = String(cell("itemName") ?? "").trim();
       const glNumberText = String(cell("glNumber") ?? "").trim();
       const glNumber = glNumberText ? parseBudgetGLInteger(glNumberText) : null;
@@ -2271,6 +2278,7 @@ window.TaskTracker = (() => {
         budgetId,
         budgetMonth: normalizedBudgetMonth,
         itemCode,
+        itemType,
         itemName,
         glNumber,
         category: String(cell("category") ?? "").trim(),
@@ -2884,6 +2892,7 @@ window.TaskTracker = (() => {
       budgetId,
       budgetMonth,
       itemCode: item.itemCode,
+      itemType: item.itemType || "",
       itemName: item.itemName,
       glNumber: getBudgetItemGLNumber(item),
       category: item.itemCategory,
