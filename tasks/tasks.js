@@ -63,9 +63,14 @@ function renderTasks() {
       <td class="mits-cell">${esc(task.internalMits)}</td>
       <td class="mits-cell">${esc(task.externalMits)}</td>
       <td class="act">
-        <button class="ghost" data-act="details" data-id="${task.id}">Details</button>
-        <button class="ghost" data-act="edit" data-id="${task.id}">Edit</button>
-        <button class="ghost danger" data-act="del" data-id="${task.id}" ${cannotDelete ? `disabled title="${deleteTitle}"` : ""}>Delete</button>
+        <details class="task-row-menu">
+          <summary aria-label="Task actions" title="Task actions"><span aria-hidden="true">⋮</span></summary>
+          <div class="task-row-menu-items">
+            <button type="button" class="ghost" data-act="details" data-id="${task.id}">Details</button>
+            <button type="button" class="ghost" data-act="edit" data-id="${task.id}">Edit</button>
+            <button type="button" class="ghost danger" data-act="del" data-id="${task.id}" ${cannotDelete ? `disabled title="${deleteTitle}"` : ""}>Delete</button>
+          </div>
+        </details>
       </td>
     </tr>`;
   }).join("");
@@ -125,6 +130,8 @@ $("t-status").addEventListener("change", () => {
 $("tasks-table").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-act]");
   if (!button) return;
+  const menu = button.closest(".task-row-menu");
+  if (menu) menu.open = false;
   const task = tasks.find((item) => String(item.id) === button.dataset.id);
   if (!task) return;
   if (button.dataset.act === "details") {
@@ -142,6 +149,12 @@ $("tasks-table").addEventListener("click", async (event) => {
       toast(error.message);
     }
   }
+});
+document.addEventListener("click", (event) => {
+  const currentMenu = event.target.closest(".task-row-menu");
+  document.querySelectorAll(".task-row-menu[open]").forEach((menu) => {
+    if (menu !== currentMenu) menu.open = false;
+  });
 });
 
 $("task-form").addEventListener("submit", async (event) => {

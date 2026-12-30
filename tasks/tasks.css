@@ -1,8 +1,55 @@
 .task-toolbar #f-search { flex: 1; }
-#tasks-table { min-width: 1120px; }
-#tasks-table th:first-child,
-#tasks-table td:first-child { min-width: 115px; white-space: nowrap; }
+#tasks-table { min-width: 1260px; }
+#tasks-table th:nth-child(1),
+#tasks-table td:nth-child(1),
+#tasks-table th:nth-child(4),
+#tasks-table td:nth-child(4),
+#tasks-table th:nth-child(5),
+#tasks-table td:nth-child(5),
+#tasks-table th:nth-child(7),
+#tasks-table td:nth-child(7) { min-width: 120px; white-space: nowrap; }
 #tasks-table th:nth-child(2),
 #tasks-table td:nth-child(2) { max-width: 340px; }
 #tasks-table td.name { overflow-wrap: anywhere; }
 .mits-cell { max-width: 180px; overflow-wrap: anywhere; }
+#tasks-table td.act { width: 54px; text-align: center; }
+.task-row-menu { position: relative; display: inline-block; }
+.task-row-menu > summary {
+  display: grid;
+  width: 32px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 21px;
+  line-height: 1;
+  list-style: none;
+}
+.task-row-menu > summary::-webkit-details-marker { display: none; }
+.task-row-menu > summary:hover,
+.task-row-menu[open] > summary { background: var(--bg); }
+.task-row-menu-items {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  min-width: 120px;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .16);
+}
+.task-row-menu-items button {
+  width: 100%;
+  height: 30px;
+  justify-content: flex-start;
+  padding: 0 8px;
+  text-align: left;
+  white-space: nowrap;
+}
