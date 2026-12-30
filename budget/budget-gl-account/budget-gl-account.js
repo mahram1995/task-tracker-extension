@@ -80,6 +80,13 @@ function renderTree() {
   );
 }
 
+function collapseTree() {
+  collapsedAccountIds.clear();
+  accounts.forEach((account) => {
+    if (account.parentAccountId != null) collapsedAccountIds.add(account.parentAccountId);
+  });
+}
+
 function refreshDeleteAvailability() {
   const button = $("budget-gl-delete");
   if (button.hidden || !editingAccountId) return;
@@ -267,6 +274,7 @@ document.addEventListener("tracker:budget-gl-changed", (event) => {
 async function loadAndRenderBudgetGLAccounts() {
   try {
     accounts = await loadBudgetGLAccounts();
+    collapseTree();
     renderTree();
     refreshAccountIdPreview();
     setStatus(isGoogleSheetsReady()
@@ -274,6 +282,7 @@ async function loadAndRenderBudgetGLAccounts() {
       : "Connect Google Sheets in Settings to sync the budget_gl tab.");
   } catch (error) {
     accounts = getBudgetGLAccounts();
+    collapseTree();
     renderTree();
     refreshAccountIdPreview();
     setStatus(`Could not load Budget GL from Google Sheets: ${error.message}`, "error");

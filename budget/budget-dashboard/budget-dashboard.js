@@ -35,10 +35,15 @@ const GL_SUMMARY_ACCOUNTS = [
   { glCode: 10101003, glName: "Bikash - 01710279904" },
   { glCode: 10101004, glName: "Bikash - 01303634515" },
   { glCode: 10101005, glName: "Nagod - 01303634515" },
+  { glCode: 10101010, glName: "GL Account 10101010" },
 ];
 
 function normalizeCategory(value) {
   return String(value || "").trim().toLocaleLowerCase().replace(/[^a-z]/g, "");
+}
+
+function includeInBudgetSummary(declaration) {
+  return normalizeCategory(declaration.itemType) !== "glitem";
 }
 
 function categoryAmount(category, field) {
@@ -151,7 +156,8 @@ function renderSummary() {
   const year = Number(yearSelect.value);
   const month = Number(monthSelect.value);
   const selectedDeclarations = getBudgetDeclarations().filter((declaration) =>
-    declaration.year === year && declaration.month === month);
+    declaration.year === year && declaration.month === month &&
+    includeInBudgetSummary(declaration));
   declarations = selectedDeclarations;
 
   const planned = {};
