@@ -114,6 +114,10 @@ $("tasks-pagination").addEventListener("click", (event) => {
   renderTasks();
 });
 $("btn-add").addEventListener("click", () => openDialog(null));
+$("btn-back").addEventListener("click", () => {
+  if (typeof TaskTracker.navigate === "function") TaskTracker.navigate("app.html?route=dashboard");
+  else window.location.href = "../app.html?route=dashboard";
+});
 $("btn-refresh").addEventListener("click", async () => {
   if (refreshing) return;
   refreshing = true;

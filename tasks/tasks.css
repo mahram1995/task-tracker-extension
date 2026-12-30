@@ -1,4 +1,11 @@
 .task-toolbar #f-search { flex: 1; }
+.task-toolbar .ghost,
+.task-toolbar .ghost:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.task-toolbar .ghost:hover { filter: brightness(1.08); }
 #btn-refresh:disabled { opacity: .65; cursor: wait; }
 #tasks-table { min-width: 1260px; }
 #tasks-table th:nth-child(1),
