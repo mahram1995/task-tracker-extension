@@ -134,6 +134,84 @@
   border: 1px solid #3376d8;
   background: #e5efff;
 }
+/* Statement of Affairs */
+.statement-of-affairs-section {
+  min-width: 0;
+  margin-top: 16px;
+  overflow: hidden;
+  border: 1.5px solid #d4a342;
+  background: #fffdf5;
+}
+.statement-of-affairs-header {
+  padding: 10px 12px 6px;
+  text-align: center;
+  background: #fdf8e6;
+}
+.statement-of-affairs-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+.statement-of-affairs-as-at {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #555;
+}
+.statement-of-affairs-table-wrap { overflow-x: auto; }
+.statement-of-affairs-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+}
+.statement-of-affairs-table th,
+.statement-of-affairs-table td {
+  padding: 6px 10px;
+  border: 1px solid #e0c878;
+  white-space: nowrap;
+}
+.statement-of-affairs-table thead th {
+  background: #f7e6a4;
+  color: #222;
+  font-weight: 700;
+  font-size: 13px;
+}
+.statement-of-affairs-table thead .soa-heading-col {
+  text-align: left;
+  width: 35%;
+}
+.statement-of-affairs-table thead .soa-amount-col {
+  text-align: right;
+  width: 15%;
+}
+.statement-of-affairs-table .soa-name-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.statement-of-affairs-table .soa-amount-cell {
+  text-align: right;
+}
+.statement-of-affairs-table tfoot {
+  font-weight: 700;
+  background: #f7e6a4;
+  border-top: 2px solid #d4a342;
+  border-bottom: 2px solid #d4a342;
+}
+.statement-of-affairs-table tfoot th {
+  text-align: left;
+}
+.statement-of-affairs-table tfoot .soa-total-amount {
+  text-align: right;
+  font-weight: 700;
+}
+.statement-of-affairs-table .soa-empty-row {
+  padding: 16px;
+  text-align: center;
+  color: var(--muted);
+}
 .income-expense-statement h3 {
   margin: 0;
   padding: 8px 10px;

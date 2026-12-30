@@ -12,6 +12,9 @@ const debitItemRows = $("budget-debit-item-rows");
 const creditItemRows = $("budget-credit-item-rows");
 const glTransactionRows = $("budget-gl-transaction-summary-rows");
 const glTransactionTotal = $("budget-gl-transaction-summary-total");
+const statementOfAffairsRows = $("statement-of-affairs-rows");
+const statementOfAffairsTotal = $("statement-of-affairs-total");
+const statementOfAffairsAsAt = $("statement-of-affairs-as-at");
 const incomeExpenseStatementRows = $("budget-income-expense-statement-rows");
 const incomeExpenseStatementTitle = $("budget-income-expense-statement-title");
 const incomeExpenseDialog = $("budget-income-expense-dialog");
@@ -170,6 +173,102 @@ function renderGLTransactionSummary(year, month) {
     <td>${TaskTracker.esc(formatAmount(totalCredit))}</td>
     <td>${TaskTracker.esc(formatAmount(totalDebit - totalCredit))}</td>
   </tr>`;
+}
+
+function renderStatementOfAffairs(year, month) {
+  const budgetMonth = `${String(month).padStart(2, "0")}-${year}`;
+  const assetTotals = new Map();
+  const creditTotals = new Map();
+
+  glAccounts.forEach((account) => {
+    const category = normalizeCategory(account.category);
+    const isAsset = category === "asset" || category === "assets";
+    const isLiabilityOrEquity = category === "liability" || category === "liabilities" ||
+      category === "equity" || category === "ownersequity";
+    if (isAsset) {
+      assetTotals.set(String(account.accountNumber), {
+        accountNumber: account.accountNumber,
+        accountName: account.accountName,
+        category: "Assets",
+        debit: 0,
+        credit: 0,
+      });
+    } else if (isLiabilityOrEquity) {
+      creditTotals.set(String(account.accountNumber), {
+        accountNumber: account.accountNumber,
+        accountName: account.accountName,
+        category: category.startsWith("liab") ? "Liabilities" : "Owner's Equity",
+        debit: 0,
+        credit: 0,
+      });
+    }
+  });
+
+  transactions.filter((transaction) => transaction.budgetMonth === budgetMonth)
+    .forEach((transaction) => {
+      const amount = amountValue(transaction.amount);
+      [[transaction.debitGl, "debit"], [transaction.creditGl, "credit"]].forEach(([code, side]) => {
+        const codeStr = String(Number(code));
+        if (assetTotals.has(codeStr)) assetTotals.get(codeStr)[side] += amount;
+        if (creditTotals.has(codeStr)) creditTotals.get(codeStr)[side] += amount;
+      });
+    });
+
+  const assets = [...assetTotals.values()]
+    .map((account) => ({
+      ...account,
+      balance: account.debit - account.credit,
+    }))
+    .filter((account) => account.debit !== 0 || account.credit !== 0 || account.balance !== 0)
+    .sort((a, b) => a.accountNumber - b.accountNumber);
+
+  const liabilitiesAndEquity = [...creditTotals.values()]
+    .map((account) => ({
+      ...account,
+      balance: account.credit - account.debit,
+    }))
+    .filter((account) => account.debit !== 0 || account.credit !== 0 || account.balance !== 0)
+    .sort((a, b) => a.accountNumber - b.accountNumber);
+
+  const totalAssets = assets.reduce((sum, item) => sum + item.balance, 0);
+  const totalLiabilitiesAndEquity = liabilitiesAndEquity.reduce((sum, item) => sum + item.balance, 0);
+
+  const monthLastDay = new Date(year, month, 0).getDate();
+  if (statementOfAffairsAsAt) {
+    statementOfAffairsAsAt.textContent = `as at ${monthLastDay} ${months[month - 1]} ${year}`;
+  }
+
+  const maxRows = Math.max(assets.length, liabilitiesAndEquity.length);
+  const rowList = [];
+  for (let i = 0; i < maxRows; i++) {
+    const asset = assets[i];
+    const liab = liabilitiesAndEquity[i];
+
+    const assetCell = asset
+      ? `<td class="soa-name-cell"><span>${TaskTracker.esc(asset.accountName)}</span>${transactionDetailsButton(asset.accountNumber, asset.accountName)}</td><td class="soa-amount-cell">${TaskTracker.esc(formatAmount(asset.balance))}</td>`
+      : '<td></td><td></td>';
+
+    const liabCell = liab
+      ? `<td class="soa-name-cell"><span>${TaskTracker.esc(liab.accountName)}</span>${transactionDetailsButton(liab.accountNumber, liab.accountName)}</td><td class="soa-amount-cell">${TaskTracker.esc(formatAmount(liab.balance))}</td>`
+      : '<td></td><td></td>';
+
+    rowList.push(`<tr>${assetCell}${liabCell}</tr>`);
+  }
+
+  if (statementOfAffairsRows) {
+    statementOfAffairsRows.innerHTML = rowList.length
+      ? rowList.join("")
+      : '<tr><td colspan="4" class="soa-empty-row">No asset, liability or owner\'s equity transactions for this period.</td></tr>';
+  }
+
+  if (statementOfAffairsTotal) {
+    statementOfAffairsTotal.innerHTML = `<tr>
+      <th scope="row">Total Assets</th>
+      <td class="soa-total-amount">${TaskTracker.esc(formatAmount(totalAssets))}</td>
+      <th scope="row">Total Liabilities &amp; Owner's Equity</th>
+      <td class="soa-total-amount">${TaskTracker.esc(formatAmount(totalLiabilitiesAndEquity))}</td>
+    </tr>`;
+  }
 }
 
 function renderIncomeExpenseStatement(year, month) {
@@ -349,6 +448,7 @@ function renderSummary() {
   $("budget-balance-value").textContent = formatAmount(actualCredit - actualDebit);
   $("budget-planned-balance").textContent = formatAmount(plannedCredit - plannedDebit);
   renderGLTransactionSummary(year, month);
+  renderStatementOfAffairs(year, month);
   renderIncomeExpenseStatement(year, month);
   renderItemTable(debitItemRows, ["expense", "asset"], plannedDebit, actualDebit);
   renderItemTable(creditItemRows, ["liability", "income", "ownersequity"], plannedCredit, actualCredit);
@@ -420,6 +520,12 @@ glTransactionRows.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-gl-transaction-account]");
   if (button) openGLTransactionDetails(button.dataset.glTransactionAccount);
 });
+if (statementOfAffairsRows) {
+  statementOfAffairsRows.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-gl-transaction-account]");
+    if (button) openGLTransactionDetails(button.dataset.glTransactionAccount);
+  });
+}
 $("budget-income-expense-dialog-close").addEventListener("click", () => incomeExpenseDialog.close());
 syncButton.addEventListener("click", async () => {
   if (!isGoogleSheetsReady()) {
