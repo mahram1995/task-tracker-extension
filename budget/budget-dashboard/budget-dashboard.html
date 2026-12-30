@@ -59,6 +59,22 @@
       </table>
     </div>
   </section>
+  <section class="income-expense-statement" aria-label="Income and expense statement">
+    <h3 id="budget-income-expense-statement-title"></h3>
+    <div class="income-expense-statement-wrap">
+      <table class="income-expense-statement-table">
+        <thead>
+          <tr>
+            <th scope="col">GL Code</th>
+            <th scope="col">Description</th>
+            <th scope="col">TK</th>
+            <th scope="col">TK</th>
+          </tr>
+        </thead>
+        <tbody id="budget-income-expense-statement-rows"></tbody>
+      </table>
+    </div>
+  </section>
   <section class="budget-item-summary-grid" aria-label="Budget items for selected month">
     <article class="budget-item-summary-panel debit-items-panel">
       <h3>Asset &amp; Expense</h3>
@@ -104,3 +120,26 @@
     </article>
   </section>
 </main>
+<dialog id="budget-income-expense-dialog" aria-labelledby="budget-income-expense-dialog-title">
+  <div class="income-expense-dialog-content">
+    <div class="income-expense-dialog-heading">
+      <h2 id="budget-income-expense-dialog-title"></h2>
+      <button id="budget-income-expense-dialog-close" class="ghost" type="button">Close</button>
+    </div>
+    <div class="income-expense-dialog-table-wrap">
+      <table class="income-expense-dialog-table">
+        <thead>
+          <tr>
+            <th scope="col">Transaction date</th>
+            <th scope="col">Item name</th>
+            <th scope="col">Description</th>
+            <th scope="col">Debit amount</th>
+            <th scope="col">Credit amount</th>
+          </tr>
+        </thead>
+        <tbody id="budget-income-expense-dialog-rows"></tbody>
+        <tfoot id="budget-income-expense-dialog-total"></tfoot>
+      </table>
+    </div>
+  </div>
+</dialog>

@@ -127,6 +127,122 @@
   color: var(--muted);
   text-align: center;
 }
+.income-expense-statement {
+  min-width: 0;
+  margin-top: 16px;
+  overflow: hidden;
+  border: 1px solid #3376d8;
+  background: #e5efff;
+}
+.income-expense-statement h3 {
+  margin: 0;
+  padding: 8px 10px;
+  background: #589c4c;
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
+}
+.income-expense-statement-wrap { overflow-x: auto; }
+.income-expense-statement-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+}
+.income-expense-statement-table th,
+.income-expense-statement-table td {
+  padding: 4px 8px;
+  border: 1px solid #b8c5d8;
+  text-align: right;
+  white-space: nowrap;
+}
+.income-expense-statement-table thead th {
+  background: #c98299;
+  color: #111;
+  text-align: center;
+}
+.income-expense-statement-table th:nth-child(2),
+.income-expense-statement-table td:nth-child(2) { text-align: left; }
+.income-expense-statement-table .income-expense-total th,
+.income-expense-statement-table .income-expense-net th { font-weight: 700; }
+.income-expense-statement-table .income-expense-spacer td {
+  height: 18px;
+  padding: 0;
+}
+.income-expense-account-name,
+.budget-gl-transaction-table .gl-account-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gl-transaction-details-button {
+  display: inline-grid;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 3px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.gl-transaction-details-button:hover {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--accent);
+}
+.gl-transaction-details-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+#budget-income-expense-dialog {
+  width: min(980px, 96vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.income-expense-dialog-content { display: grid; gap: 14px; padding: 18px; }
+.income-expense-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.income-expense-dialog-heading h2 { margin: 0; font-size: 18px; }
+.income-expense-dialog-table-wrap { overflow-x: auto; }
+.income-expense-dialog-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+}
+.income-expense-dialog-table th,
+.income-expense-dialog-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  text-align: right;
+  vertical-align: top;
+}
+.income-expense-dialog-table thead th {
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12px;
+}
+.income-expense-dialog-table th:first-child,
+.income-expense-dialog-table td:first-child,
+.income-expense-dialog-table th:nth-child(2),
+.income-expense-dialog-table td:nth-child(2),
+.income-expense-dialog-table th:nth-child(3),
+.income-expense-dialog-table td:nth-child(3) { text-align: left; }
+.income-expense-dialog-table td:nth-child(3) { white-space: normal; }
+.income-expense-dialog-table tfoot { font-weight: 700; }
+.income-expense-dialog-table tfoot th { text-align: right; }
+.income-expense-dialog-table .income-expense-dialog-empty {
+  padding: 18px;
+  color: var(--muted);
+  text-align: center;
+}
 .budget-item-summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

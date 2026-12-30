@@ -12,6 +12,12 @@ const debitItemRows = $("budget-debit-item-rows");
 const creditItemRows = $("budget-credit-item-rows");
 const glTransactionRows = $("budget-gl-transaction-summary-rows");
 const glTransactionTotal = $("budget-gl-transaction-summary-total");
+const incomeExpenseStatementRows = $("budget-income-expense-statement-rows");
+const incomeExpenseStatementTitle = $("budget-income-expense-statement-title");
+const incomeExpenseDialog = $("budget-income-expense-dialog");
+const incomeExpenseDialogTitle = $("budget-income-expense-dialog-title");
+const incomeExpenseDialogRows = $("budget-income-expense-dialog-rows");
+const incomeExpenseDialogTotal = $("budget-income-expense-dialog-total");
 const syncButton = $("budget-dashboard-sync");
 let declarations = [];
 let transactions = [];
@@ -77,6 +83,18 @@ function amountCell(value, total = false) {
   return `<td${total ? ' class="summary-total"' : ""}>${TaskTracker.esc(formatAmount(value))}</td>`;
 }
 
+function transactionDetailsButton(glCode, glName) {
+  return `<button type="button" class="gl-transaction-details-button"
+    data-gl-transaction-account="${TaskTracker.esc(glCode)}"
+    aria-label="View transactions for ${TaskTracker.esc(glName)}"
+    title="View transactions">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+      <circle cx="12" cy="12" r="3"></circle>
+    </svg>
+  </button>`;
+}
+
 function renderItemTable(target, includedCategories, budgetTotal, actualTotal) {
   const items = declarations
     .filter((declaration) => includedCategories.includes(normalizeCategory(declaration.category)))
@@ -138,7 +156,9 @@ function renderGLTransactionSummary(year, month) {
   glTransactionRows.innerHTML = accounts.length
     ? accounts.map((account) => `<tr>
         <td>${TaskTracker.esc(account.glCode.toLocaleString("en-US"))}</td>
-        <td class="gl-account-name">${TaskTracker.esc(account.glName)}</td>
+        <td class="gl-account-name"><span>${TaskTracker.esc(account.glName)}</span>
+          ${transactionDetailsButton(account.glCode, account.glName)}
+        </td>
         <td>${TaskTracker.esc(formatAmount(account.debit))}</td>
         <td>${TaskTracker.esc(formatAmount(account.credit))}</td>
         <td>${TaskTracker.esc(formatAmount(account.debit - account.credit))}</td>
@@ -150,6 +170,122 @@ function renderGLTransactionSummary(year, month) {
     <td>${TaskTracker.esc(formatAmount(totalCredit))}</td>
     <td>${TaskTracker.esc(formatAmount(totalDebit - totalCredit))}</td>
   </tr>`;
+}
+
+function renderIncomeExpenseStatement(year, month) {
+  const budgetMonth = `${String(month).padStart(2, "0")}-${year}`;
+  const accountTotals = new Map();
+  glAccounts.forEach((account) => {
+    const category = normalizeCategory(account.category);
+    if (category !== "expense" && category !== "expenses" && category !== "income") return;
+    accountTotals.set(String(account.accountNumber), {
+      ...account,
+      category: category === "expenses" ? "expense" : category,
+      debit: 0,
+      credit: 0,
+    });
+  });
+
+  transactions.filter((transaction) => transaction.budgetMonth === budgetMonth)
+    .forEach((transaction) => {
+      const amount = amountValue(transaction.amount);
+      [[transaction.debitGl, "debit"], [transaction.creditGl, "credit"]]
+        .forEach(([code, side]) => {
+          const account = accountTotals.get(String(Number(code)));
+          if (account) account[side] += amount;
+        });
+    });
+
+  const statementAccounts = [...accountTotals.values()]
+    .filter((account) => account.debit !== 0 || account.credit !== 0)
+    .map((account) => ({
+      ...account,
+      balance: account.category === "expense"
+        ? account.debit - account.credit
+        : account.credit - account.debit,
+    }))
+    .sort((first, second) => first.accountNumber - second.accountNumber);
+  const incomeAccounts = statementAccounts.filter((account) => account.category === "income");
+  const expenseAccounts = statementAccounts.filter((account) => account.category === "expense");
+  const totalIncome = incomeAccounts.reduce((total, account) => total + account.balance, 0);
+  const totalExpense = expenseAccounts.reduce((total, account) => total + account.balance, 0);
+  const accountRows = (accounts) => accounts.map((account) => `<tr>
+    <td>${TaskTracker.esc(account.accountNumber)}</td>
+    <td class="income-expense-account-name"><span>${TaskTracker.esc(account.accountName)}</span>
+      ${transactionDetailsButton(account.accountNumber, account.accountName)}
+    </td>
+    <td>${TaskTracker.esc(formatAmount(account.balance))}</td>
+    <td></td>
+  </tr>`).join("");
+  const spacerRow = '<tr class="income-expense-spacer"><td colspan="4"></td></tr>';
+
+  incomeExpenseStatementTitle.textContent =
+    `Income and Expense Statement for the month of ${months[month - 1].slice(0, 3)}-${year}`;
+  incomeExpenseStatementRows.innerHTML = [
+    accountRows(incomeAccounts),
+    `<tr class="income-expense-total"><td></td><th scope="row">Total Income</th><td></td><td>${TaskTracker.esc(formatAmount(totalIncome))}</td></tr>`,
+    spacerRow,
+    accountRows(expenseAccounts),
+    `<tr class="income-expense-total"><td></td><th scope="row">Total Expense</th><td></td><td>${TaskTracker.esc(formatAmount(totalExpense))}</td></tr>`,
+    spacerRow,
+    `<tr class="income-expense-net"><td></td><th scope="row" colspan="2">Net Income (total income-total expense)</th><td>${TaskTracker.esc(formatAmount(totalIncome - totalExpense))}</td></tr>`,
+  ].join("");
+}
+
+function openGLTransactionDetails(glCode) {
+  const accountNumber = Number(glCode);
+  const summaryAccount = GL_SUMMARY_ACCOUNTS.find((item) => item.glCode === accountNumber);
+  const account = glAccounts.find((item) => item.accountNumber === accountNumber) ||
+    (summaryAccount
+      ? {
+        accountNumber,
+        accountName: summaryAccount.glName,
+        category: "Assets",
+      }
+      : null);
+  if (!account) return;
+  const budgetMonth = `${String(Number(monthSelect.value)).padStart(2, "0")}-${yearSelect.value}`;
+  const accountTransactions = transactions
+    .filter((transaction) => transaction.budgetMonth === budgetMonth &&
+      (Number(transaction.debitGl) === account.accountNumber ||
+        Number(transaction.creditGl) === account.accountNumber))
+    .sort((first, second) => String(first.txnDate).localeCompare(String(second.txnDate)));
+  let totalDebit = 0;
+  let totalCredit = 0;
+  incomeExpenseDialogRows.innerHTML = accountTransactions.length
+    ? accountTransactions.map((transaction) => {
+      const amount = amountValue(transaction.amount);
+      const debit = Number(transaction.debitGl) === account.accountNumber ? amount : 0;
+      const credit = Number(transaction.creditGl) === account.accountNumber ? amount : 0;
+      totalDebit += debit;
+      totalCredit += credit;
+      return `<tr>
+        <td>${TaskTracker.esc(transaction.txnDate || "")}</td>
+        <td>${TaskTracker.esc(transaction.itemName || "")}</td>
+        <td>${TaskTracker.esc(transaction.description || "")}</td>
+        <td>${debit ? TaskTracker.esc(formatAmount(debit)) : ""}</td>
+        <td>${credit ? TaskTracker.esc(formatAmount(credit)) : ""}</td>
+      </tr>`;
+    }).join("")
+    : '<tr><td class="income-expense-dialog-empty" colspan="5">No transactions for this GL account in the selected month.</td></tr>';
+
+  const category = normalizeCategory(account.category);
+  const creditNormalCategory = ["income", "liability", "liabilities", "equity", "ownersequity"];
+  const balance = creditNormalCategory.includes(category)
+    ? totalCredit - totalDebit
+    : totalDebit - totalCredit;
+  incomeExpenseDialogTitle.textContent =
+    `${account.accountNumber} — ${account.accountName} · ${months[Number(monthSelect.value) - 1].slice(0, 3)}-${yearSelect.value}`;
+  incomeExpenseDialogTotal.innerHTML = `<tr>
+    <th scope="row" colspan="3">Total</th>
+    <td>${TaskTracker.esc(formatAmount(totalDebit))}</td>
+    <td>${TaskTracker.esc(formatAmount(totalCredit))}</td>
+  </tr>
+  <tr>
+    <th scope="row" colspan="4">Balance</th>
+    <td>${TaskTracker.esc(formatAmount(balance))}</td>
+  </tr>`;
+  incomeExpenseDialog.showModal();
 }
 
 function renderSummary() {
@@ -213,6 +349,7 @@ function renderSummary() {
   $("budget-balance-value").textContent = formatAmount(actualCredit - actualDebit);
   $("budget-planned-balance").textContent = formatAmount(plannedCredit - plannedDebit);
   renderGLTransactionSummary(year, month);
+  renderIncomeExpenseStatement(year, month);
   renderItemTable(debitItemRows, ["expense", "asset"], plannedDebit, actualDebit);
   renderItemTable(creditItemRows, ["liability", "income", "ownersequity"], plannedCredit, actualCredit);
 }
@@ -275,6 +412,15 @@ populatePeriodOptions();
 renderSummary();
 yearSelect.addEventListener("change", renderSummary);
 monthSelect.addEventListener("change", renderSummary);
+incomeExpenseStatementRows.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-gl-transaction-account]");
+  if (button) openGLTransactionDetails(button.dataset.glTransactionAccount);
+});
+glTransactionRows.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-gl-transaction-account]");
+  if (button) openGLTransactionDetails(button.dataset.glTransactionAccount);
+});
+$("budget-income-expense-dialog-close").addEventListener("click", () => incomeExpenseDialog.close());
 syncButton.addEventListener("click", async () => {
   if (!isGoogleSheetsReady()) {
     toast("Connect Google Sheets in Settings before syncing budget data.");
