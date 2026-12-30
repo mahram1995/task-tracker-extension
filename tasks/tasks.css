@@ -1,4 +1,5 @@
 .task-toolbar #f-search { flex: 1; }
+#btn-refresh:disabled { opacity: .65; cursor: wait; }
 #tasks-table { min-width: 1260px; }
 #tasks-table th:nth-child(1),
 #tasks-table td:nth-child(1),

@@ -7,6 +7,7 @@ let tasks = [];
 let editingId = null;
 let taskPage = 1;
 let taskNotesReady = false;
+let refreshing = false;
 const dlg = $("dlg");
 
 function fillStatusSelects() {
@@ -113,6 +114,36 @@ $("tasks-pagination").addEventListener("click", (event) => {
   renderTasks();
 });
 $("btn-add").addEventListener("click", () => openDialog(null));
+$("btn-refresh").addEventListener("click", async () => {
+  if (refreshing) return;
+  refreshing = true;
+  $("btn-refresh").disabled = true;
+  $("btn-refresh").textContent = "Refreshing...";
+  try {
+    await TaskTracker.refreshTasks();
+    tasks = TaskTracker.getTasks();
+    let noteError = null;
+    try {
+      await TaskTracker.loadTaskNotes();
+      taskNotesReady = true;
+    } catch (error) {
+      console.error("Could not refresh task notes:", error);
+      noteError = error;
+    }
+    taskPage = 1;
+    renderTasks();
+    toast(noteError
+      ? `Tasks refreshed, but task notes could not be verified: ${noteError.message}`
+      : `Refreshed ${tasks.length} task(s) from Google Sheets.`);
+  } catch (error) {
+    console.error("Could not refresh tasks:", error);
+    toast(error.message);
+  } finally {
+    refreshing = false;
+    $("btn-refresh").disabled = false;
+    $("btn-refresh").textContent = "Refresh";
+  }
+});
 $("dlg-cancel").addEventListener("click", () => dlg.close());
 $("t-client").addEventListener("change", () => {
   const addNew = $("t-client").value === ADD_CLIENT_VALUE;

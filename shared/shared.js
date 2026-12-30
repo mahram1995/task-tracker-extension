@@ -1030,6 +1030,16 @@ window.TaskTracker = (() => {
     }
   }
 
+  async function refreshTasks() {
+    if (sheetsBusy) {
+      throw new Error("Google Sheets sync is already in progress. Try again in a moment.");
+    }
+    const sheetId = googleSheetId || await store.getSheetId();
+    if (!sheetId) throw new Error("Connect Google Sheets before refreshing tasks.");
+    await connectGoogleSheet(sheetId, true);
+    return tasks.slice();
+  }
+
   async function syncTaskNotes() {
     await ensureTaskNotesSheet(googleSheetId);
     const remoteNotes = await readSheetTaskNotes(googleSheetId);
@@ -3364,7 +3374,7 @@ window.TaskTracker = (() => {
     STATUSES, GL_CATEGORIES, BUDGET_ITEM_CATEGORIES, BUDGET_ITEM_TYPES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
     nextTaskId, assignNumericTaskIds, updatePagination,
     pretty, dayCount, esc, isOverdue, badge, toast, download,
-    init, subscribe, getTasks: () => tasks.slice(), saveTasks,
+    init, subscribe, getTasks: () => tasks.slice(), saveTasks, refreshTasks,
     loadTaskNotes, getTaskNotesForTask: (taskId) =>
       taskNotes.filter((note) => !note.deleted && String(note.taskId) === String(taskId)),
     hasTaskNotes: (taskId) => taskNotes.some((note) =>
