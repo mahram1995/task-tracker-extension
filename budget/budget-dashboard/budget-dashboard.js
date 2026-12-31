@@ -17,6 +17,10 @@ const statementOfAffairsTotal = $("statement-of-affairs-total");
 const statementOfAffairsAsAt = $("statement-of-affairs-as-at");
 const incomeExpenseStatementRows = $("budget-income-expense-statement-rows");
 const incomeExpenseStatementPeriod = $("budget-income-expense-statement-period");
+const itemActualChartTitle = $("budget-item-actual-chart-title");
+const itemActualChartPeriod = $("budget-item-actual-chart-period");
+const itemActualChartCategories = $("budget-item-actual-chart-categories");
+const itemActualChartRows = $("budget-item-actual-chart-rows");
 const incomeExpenseDialog = $("budget-income-expense-dialog");
 const incomeExpenseDialogTitle = $("budget-income-expense-dialog-title");
 const incomeExpenseDialogRows = $("budget-income-expense-dialog-rows");
@@ -26,6 +30,7 @@ let declarations = [];
 let transactions = [];
 let glAccounts = [];
 let loadingPromise = null;
+let selectedChartCategory = "expense";
 
 const months = [
   "January", "February", "March", "April", "May", "June",
@@ -124,6 +129,38 @@ function renderItemTable(target, includedCategories, budgetTotal, actualTotal) {
         <td>${formatPercent(item.actualAmount, actualTotal)}</td>
       </tr>`).join("")
     : '<tr><td class="empty-item-row" colspan="9">No budget items for this period.</td></tr>';
+}
+
+function renderItemActualChart(year, month) {
+  const category = categories[selectedChartCategory];
+  const items = declarations
+    .filter((declaration) => normalizeCategory(declaration.category) === selectedChartCategory)
+    .map((declaration) => ({
+      ...declaration,
+      actualAmount: amountValue(declaration.actualCost),
+    }))
+    .filter((item) => item.actualAmount !== 0)
+    .sort((first, second) =>
+      second.actualAmount - first.actualAmount ||
+      first.itemName.localeCompare(second.itemName) ||
+      first.itemCode - second.itemCode);
+  const maxAmount = Math.max(...items.map((item) => Math.abs(item.actualAmount)), 0);
+
+  itemActualChartTitle.textContent = `Item Wise ${category}`;
+  itemActualChartPeriod.textContent = `${months[month - 1]} ${year}`;
+  itemActualChartRows.innerHTML = items.length
+    ? items.map((item) => {
+      const barWidth = Math.abs(item.actualAmount) / maxAmount * 100;
+      const negativeClass = item.actualAmount < 0 ? " is-negative" : "";
+      return `<li class="budget-item-actual-chart-row">
+        <span class="budget-item-actual-chart-name">${TaskTracker.esc(item.itemName)}</span>
+        <span class="budget-item-actual-chart-track">
+          <span class="budget-item-actual-chart-bar${negativeClass}" style="width: ${barWidth}%"></span>
+        </span>
+        <span class="budget-item-actual-chart-value">${TaskTracker.esc(formatAmount(item.actualAmount))}</span>
+      </li>`;
+    }).join("")
+    : '<li class="budget-item-actual-chart-empty">No actual amounts for this category in the selected month.</li>';
 }
 
 function renderGLTransactionSummary(year, month) {
@@ -494,6 +531,7 @@ function renderSummary() {
     year, month, incomeExpenseStatement.netIncome, incomeExpenseRowCount
   );
   renderIncomeExpenseStatement(year, month, incomeExpenseStatement, affairsRowCount);
+  renderItemActualChart(year, month);
   renderItemTable(debitItemRows, ["expense", "asset"], plannedDebit, actualDebit);
   renderItemTable(creditItemRows, ["liability", "income", "ownersequity"], plannedCredit, actualCredit);
 }
@@ -556,6 +594,11 @@ populatePeriodOptions();
 renderSummary();
 yearSelect.addEventListener("change", renderSummary);
 monthSelect.addEventListener("change", renderSummary);
+itemActualChartCategories.addEventListener("change", (event) => {
+  if (!event.target.matches('input[name="budget-item-actual-category"]')) return;
+  selectedChartCategory = event.target.value;
+  renderItemActualChart(Number(yearSelect.value), Number(monthSelect.value));
+});
 incomeExpenseStatementRows.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-gl-transaction-account]");
   if (button) openGLTransactionDetails(button.dataset.glTransactionAccount);

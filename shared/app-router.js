@@ -62,21 +62,33 @@ const routes = {
     title: "Budget Transaction"
   },
   "budget-item-monthly-summary": {
-    page: "budget/budget-report/item-wise-monthly-summary.html",
-    css: "budget/budget-report/item-wise-monthly-summary.css",
-    module: "budget/budget-report/item-wise-monthly-summary.js",
+    page: "budget/budget-report/item-wise-monthly-summary/item-wise-monthly-summary.html",
+    css: "budget/budget-report/item-wise-monthly-summary/item-wise-monthly-summary.css",
+    module: "budget/budget-report/item-wise-monthly-summary/item-wise-monthly-summary.js",
     title: "Item Wise Monthly Summary Report"
   },
+  "budget-gl-monthly-summary": {
+    page: "budget/budget-report/gl-wise-monthly-summary/gl-wise-monthly-summary.html",
+    css: "budget/budget-report/gl-wise-monthly-summary/gl-wise-monthly-summary.css",
+    module: "budget/budget-report/gl-wise-monthly-summary/gl-wise-monthly-summary.js",
+    title: "GL Wise Monthly Summary Report"
+  },
+  "budget-gl-yearly-summary": {
+    page: "budget/budget-report/gl-account-yearly-summary/gl-account-yearly-summary.html",
+    css: "budget/budget-report/gl-account-yearly-summary/gl-account-yearly-summary.css",
+    module: "budget/budget-report/gl-account-yearly-summary/gl-account-yearly-summary.js",
+    title: "GL Account Wise Yearly Summary Report"
+  },
   "budget-yearly-item-report": {
-    page: "budget/budget-report/yearly-item-report.html",
-    css: "budget/budget-report/yearly-item-report.css",
-    module: "budget/budget-report/yearly-item-report.js",
+    page: "budget/budget-report/yearly-item-report/yearly-item-report.html",
+    css: "budget/budget-report/yearly-item-report/yearly-item-report.css",
+    module: "budget/budget-report/yearly-item-report/yearly-item-report.js",
     title: "Yearly Item Wise Report"
   },
   "budget-yearly-summary-report": {
-    page: "budget/budget-report/yearly-summary-report.html",
-    css: "budget/budget-report/yearly-summary-report.css",
-    module: "budget/budget-report/yearly-summary-report.js",
+    page: "budget/budget-report/yearly-summary-report/yearly-summary-report.html",
+    css: "budget/budget-report/yearly-summary-report/yearly-summary-report.css",
+    module: "budget/budget-report/yearly-summary-report/yearly-summary-report.js",
     title: "Yearly Summary Report"
   }
 };
@@ -94,6 +106,8 @@ const budgetMenu = document.getElementById("budget-menu");
 const budgetReportMenu = document.getElementById("budget-report-menu");
 const budgetReportRoutes = new Set([
   "budget-item-monthly-summary",
+  "budget-gl-monthly-summary",
+  "budget-gl-yearly-summary",
   "budget-yearly-item-report",
   "budget-yearly-summary-report",
 ]);

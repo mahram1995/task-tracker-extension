@@ -1,0 +1,27 @@
+<main class="budget-gl-monthly-report">
+  <header class="budget-gl-monthly-report-title">
+    <h2 id="budget-gl-monthly-report-title">GL Wise Monthly Summary Report</h2>
+  </header>
+  <section class="budget-gl-monthly-report-controls" aria-label="Report options">
+    <label for="budget-gl-monthly-report-year">Select Year:
+      <select id="budget-gl-monthly-report-year"></select>
+    </label>
+    <fieldset class="budget-gl-monthly-column-controls">
+      <legend>Column order</legend>
+      <label for="budget-gl-monthly-column">Column:
+        <select id="budget-gl-monthly-column"></select>
+      </label>
+      <button id="budget-gl-monthly-column-left" type="button">Move left</button>
+      <button id="budget-gl-monthly-column-right" type="button">Move right</button>
+      <button id="budget-gl-monthly-column-reset" type="button">Reset order</button>
+    </fieldset>
+  </section>
+  <p id="budget-gl-monthly-report-status" class="budget-gl-monthly-report-status" role="status" aria-live="polite" hidden></p>
+  <div class="budget-gl-monthly-report-table-wrap">
+    <table class="budget-gl-monthly-report-table">
+      <thead id="budget-gl-monthly-report-head"></thead>
+      <tbody id="budget-gl-monthly-report-rows"></tbody>
+      <tfoot id="budget-gl-monthly-report-total"></tfoot>
+    </table>
+  </div>
+</main>

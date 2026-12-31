@@ -1,0 +1,21 @@
+<main class="budget-gl-yearly-report">
+  <header class="budget-gl-yearly-report-title">
+    <h2 id="budget-gl-yearly-report-title">GL Account Wise Yearly Summary Report</h2>
+  </header>
+  <section class="budget-gl-yearly-report-filters" aria-label="Report filters">
+    <label for="budget-gl-yearly-category">GL Category:
+      <select id="budget-gl-yearly-category"></select>
+    </label>
+    <label for="budget-gl-yearly-search">Search GL name:
+      <input id="budget-gl-yearly-search" type="search" autocomplete="off" placeholder="Enter a GL name">
+    </label>
+  </section>
+  <p id="budget-gl-yearly-report-status" class="budget-gl-yearly-report-status" role="status" aria-live="polite" hidden></p>
+  <div class="budget-gl-yearly-report-table-wrap">
+    <table class="budget-gl-yearly-report-table">
+      <thead id="budget-gl-yearly-report-head"></thead>
+      <tbody id="budget-gl-yearly-report-rows"></tbody>
+      <tfoot id="budget-gl-yearly-report-total"></tfoot>
+    </table>
+  </div>
+</main>
