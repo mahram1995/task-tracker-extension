@@ -129,34 +129,44 @@
 }
 .income-expense-statement {
   min-width: 0;
-  margin-top: 16px;
+  width: 100%;
+  margin-top: 0;
   overflow: hidden;
   border: 1px solid #3376d8;
   background: #e5efff;
 }
+.budget-financial-statements {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+  margin-top: 16px;
+}
 /* Statement of Affairs */
 .statement-of-affairs-section {
   min-width: 0;
-  margin-top: 16px;
+  width: 100%;
+  margin-top: 0;
   overflow: hidden;
-  border: 1.5px solid #d4a342;
-  background: #fffdf5;
+  border: 1px solid #3376d8;
+  background: #e5efff;
 }
 .statement-of-affairs-header {
-  padding: 10px 12px 6px;
+  width: 100%;
+  padding: 8px 10px 6px;
   text-align: center;
-  background: #fdf8e6;
+  background: #589c4c;
 }
 .statement-of-affairs-header h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: #1a1a1a;
+  color: #fff;
 }
 .statement-of-affairs-as-at {
   margin: 2px 0 0;
   font-size: 13px;
-  color: #555;
+  color: rgba(255, 255, 255, .82);
 }
 .statement-of-affairs-table-wrap { overflow-x: auto; }
 .statement-of-affairs-table {
@@ -165,14 +175,18 @@
   border-collapse: collapse;
 }
 .statement-of-affairs-table th,
-.statement-of-affairs-table td {
-  padding: 6px 10px;
-  border: 1px solid #e0c878;
+.statement-of-affairs-table td,
+.income-expense-statement-table th,
+.income-expense-statement-table td {
+  height: 36px;
+  padding: 4px 8px;
+  border: 1px solid #b8c5d8;
+  line-height: 20px;
   white-space: nowrap;
 }
 .statement-of-affairs-table thead th {
-  background: #f7e6a4;
-  color: #222;
+  background: #c98299;
+  color: #fff;
   font-weight: 700;
   font-size: 13px;
 }
@@ -185,20 +199,26 @@
   width: 15%;
 }
 .statement-of-affairs-table .soa-name-cell {
+  text-align: left;
+}
+.statement-of-affairs-table .soa-name-content {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  text-align: left;
 }
 .statement-of-affairs-table .soa-amount-cell {
   text-align: right;
 }
+.statement-of-affairs-table .soa-equity-inline-amount {
+  margin-left: auto;
+  white-space: nowrap;
+}
 .statement-of-affairs-table tfoot {
   font-weight: 700;
-  background: #f7e6a4;
-  border-top: 2px solid #d4a342;
-  border-bottom: 2px solid #d4a342;
+  background: #e5efff;
+  border-top: 1px solid #b8c5d8;
+  border-bottom: 1px solid #b8c5d8;
 }
 .statement-of-affairs-table tfoot th {
   text-align: left;
@@ -208,17 +228,25 @@
   font-weight: 700;
 }
 .statement-of-affairs-table .soa-empty-row {
-  padding: 16px;
+  padding: 4px 8px;
   text-align: center;
   color: var(--muted);
 }
-.income-expense-statement h3 {
-  margin: 0;
-  padding: 8px 10px;
+.income-expense-statement-header {
+  width: 100%;
+  padding: 8px 10px 6px;
   background: #589c4c;
   color: #fff;
-  font-size: 14px;
   text-align: center;
+}
+.income-expense-statement-header h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.income-expense-statement-period {
+  margin: 2px 0 0;
+  color: rgba(255, 255, 255, .82);
+  font-size: 13px;
 }
 .income-expense-statement-wrap { overflow-x: auto; }
 .income-expense-statement-table {
@@ -228,25 +256,18 @@
 }
 .income-expense-statement-table th,
 .income-expense-statement-table td {
-  padding: 4px 8px;
-  border: 1px solid #b8c5d8;
   text-align: right;
-  white-space: nowrap;
 }
 .income-expense-statement-table thead th {
   background: #c98299;
-  color: #111;
+  color: #fff;
   text-align: center;
 }
 .income-expense-statement-table th:nth-child(2),
 .income-expense-statement-table td:nth-child(2) { text-align: left; }
 .income-expense-statement-table .income-expense-total th,
 .income-expense-statement-table .income-expense-net th { font-weight: 700; }
-.income-expense-statement-table .income-expense-spacer td {
-  height: 18px;
-  padding: 0;
-}
-.income-expense-account-name,
+.income-expense-account-content,
 .budget-gl-transaction-table .gl-account-name {
   display: flex;
   align-items: center;
@@ -371,6 +392,7 @@
 @media (max-width: 1050px) {
   .budget-summary-layout { grid-template-columns: minmax(0, 1fr) 165px; }
   .budget-summary-filters { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .budget-financial-statements { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 650px) {
   .budget-dashboard-heading { align-items: flex-start; flex-direction: column; }

@@ -16,7 +16,7 @@ const statementOfAffairsRows = $("statement-of-affairs-rows");
 const statementOfAffairsTotal = $("statement-of-affairs-total");
 const statementOfAffairsAsAt = $("statement-of-affairs-as-at");
 const incomeExpenseStatementRows = $("budget-income-expense-statement-rows");
-const incomeExpenseStatementTitle = $("budget-income-expense-statement-title");
+const incomeExpenseStatementPeriod = $("budget-income-expense-statement-period");
 const incomeExpenseDialog = $("budget-income-expense-dialog");
 const incomeExpenseDialogTitle = $("budget-income-expense-dialog-title");
 const incomeExpenseDialogRows = $("budget-income-expense-dialog-rows");
@@ -175,7 +175,53 @@ function renderGLTransactionSummary(year, month) {
   </tr>`;
 }
 
-function renderStatementOfAffairs(year, month) {
+function calculateIncomeExpenseStatement(year, month) {
+  const budgetMonth = `${String(month).padStart(2, "0")}-${year}`;
+  const accountTotals = new Map();
+  glAccounts.forEach((account) => {
+    const category = normalizeCategory(account.category);
+    if (category !== "expense" && category !== "expenses" && category !== "income") return;
+    accountTotals.set(String(account.accountNumber), {
+      ...account,
+      category: category === "expenses" ? "expense" : category,
+      debit: 0,
+      credit: 0,
+    });
+  });
+
+  transactions.filter((transaction) => transaction.budgetMonth === budgetMonth)
+    .forEach((transaction) => {
+      const amount = amountValue(transaction.amount);
+      [[transaction.debitGl, "debit"], [transaction.creditGl, "credit"]]
+        .forEach(([code, side]) => {
+          const account = accountTotals.get(String(Number(code)));
+          if (account) account[side] += amount;
+        });
+    });
+
+  const statementAccounts = [...accountTotals.values()]
+    .filter((account) => account.debit !== 0 || account.credit !== 0)
+    .map((account) => ({
+      ...account,
+      balance: account.category === "expense"
+        ? account.debit - account.credit
+        : account.credit - account.debit,
+    }))
+    .sort((first, second) => first.accountNumber - second.accountNumber);
+  const incomeAccounts = statementAccounts.filter((account) => account.category === "income");
+  const expenseAccounts = statementAccounts.filter((account) => account.category === "expense");
+  const totalIncome = incomeAccounts.reduce((total, account) => total + account.balance, 0);
+  const totalExpense = expenseAccounts.reduce((total, account) => total + account.balance, 0);
+  return {
+    incomeAccounts,
+    expenseAccounts,
+    totalIncome,
+    totalExpense,
+    netIncome: totalIncome - totalExpense,
+  };
+}
+
+function renderStatementOfAffairs(year, month, netIncome, incomeExpenseRowCount) {
   const budgetMonth = `${String(month).padStart(2, "0")}-${year}`;
   const assetTotals = new Map();
   const creditTotals = new Map();
@@ -230,35 +276,52 @@ function renderStatementOfAffairs(year, month) {
     .filter((account) => account.debit !== 0 || account.credit !== 0 || account.balance !== 0)
     .sort((a, b) => a.accountNumber - b.accountNumber);
 
+  const openingOwnersEquity = 0;
+  const liabilitiesAndEquityRows = [
+    ...liabilitiesAndEquity,
+    { type: "spacer" },
+    { type: "opening-equity", accountName: "Opening Balance of OE", balance: openingOwnersEquity },
+    { type: "net-income", accountName: "+ Net Income", balance: netIncome },
+  ];
   const totalAssets = assets.reduce((sum, item) => sum + item.balance, 0);
-  const totalLiabilitiesAndEquity = liabilitiesAndEquity.reduce((sum, item) => sum + item.balance, 0);
+  const totalLiabilitiesAndEquity = liabilitiesAndEquity.reduce((sum, item) => sum + item.balance, 0) +
+    openingOwnersEquity + netIncome;
 
   const monthLastDay = new Date(year, month, 0).getDate();
   if (statementOfAffairsAsAt) {
     statementOfAffairsAsAt.textContent = `as at ${monthLastDay} ${months[month - 1]} ${year}`;
   }
 
-  const maxRows = Math.max(assets.length, liabilitiesAndEquity.length);
+  const maxRows = Math.max(assets.length, liabilitiesAndEquityRows.length, incomeExpenseRowCount - 1);
   const rowList = [];
   for (let i = 0; i < maxRows; i++) {
     const asset = assets[i];
-    const liab = liabilitiesAndEquity[i];
+    const liab = liabilitiesAndEquityRows[i];
 
     const assetCell = asset
-      ? `<td class="soa-name-cell"><span>${TaskTracker.esc(asset.accountName)}</span>${transactionDetailsButton(asset.accountNumber, asset.accountName)}</td><td class="soa-amount-cell">${TaskTracker.esc(formatAmount(asset.balance))}</td>`
-      : '<td></td><td></td>';
+      ? `<td class="soa-name-cell"><div class="soa-name-content"><span>${TaskTracker.esc(asset.accountName)}</span>${transactionDetailsButton(asset.accountNumber, asset.accountName)}</div></td><td class="soa-amount-cell">${TaskTracker.esc(formatAmount(asset.balance))}</td>`
+      : i === 0 && !assets.length
+        ? '<td colspan="2" class="soa-empty-row">No asset transactions for this period.</td>'
+        : '<td></td><td></td>';
 
-    const liabCell = liab
-      ? `<td class="soa-name-cell"><span>${TaskTracker.esc(liab.accountName)}</span>${transactionDetailsButton(liab.accountNumber, liab.accountName)}</td><td class="soa-amount-cell">${TaskTracker.esc(formatAmount(liab.balance))}</td>`
-      : '<td></td><td></td>';
+    let liabCell = '<td></td><td></td>';
+    if (liab && liab.type === "spacer") {
+      liabCell = '<td colspan="2" class="soa-equity-spacer"></td>';
+    } else if (liab && liab.type === "opening-equity") {
+      liabCell = `<td class="soa-name-cell"><div class="soa-name-content"><span>${TaskTracker.esc(liab.accountName)}</span><span class="soa-equity-inline-amount">${TaskTracker.esc(formatAmount(liab.balance))}</span></div></td><td class="soa-amount-cell"></td>`;
+    } else if (liab && liab.type === "net-income") {
+      const netIncomeAmount = TaskTracker.esc(formatAmount(liab.balance));
+      liabCell = `<td class="soa-name-cell"><div class="soa-name-content"><span>${TaskTracker.esc(liab.accountName)}</span><span class="soa-equity-inline-amount">${netIncomeAmount}</span></div></td><td class="soa-amount-cell">${netIncomeAmount}</td>`;
+    } else if (liab) {
+      liabCell = `<td class="soa-name-cell"><div class="soa-name-content"><span>${TaskTracker.esc(liab.accountName)}</span>${transactionDetailsButton(liab.accountNumber, liab.accountName)}</div></td><td class="soa-amount-cell">${TaskTracker.esc(formatAmount(liab.balance))}</td>`;
+    }
 
-    rowList.push(`<tr>${assetCell}${liabCell}</tr>`);
+    const rowClass = !asset && !liab ? ' class="soa-padding-row"' : "";
+    rowList.push(`<tr${rowClass}>${assetCell}${liabCell}</tr>`);
   }
 
   if (statementOfAffairsRows) {
-    statementOfAffairsRows.innerHTML = rowList.length
-      ? rowList.join("")
-      : '<tr><td colspan="4" class="soa-empty-row">No asset, liability or owner\'s equity transactions for this period.</td></tr>';
+    statementOfAffairsRows.innerHTML = rowList.join("");
   }
 
   if (statementOfAffairsTotal) {
@@ -269,65 +332,41 @@ function renderStatementOfAffairs(year, month) {
       <td class="soa-total-amount">${TaskTracker.esc(formatAmount(totalLiabilitiesAndEquity))}</td>
     </tr>`;
   }
+  return maxRows;
 }
 
-function renderIncomeExpenseStatement(year, month) {
-  const budgetMonth = `${String(month).padStart(2, "0")}-${year}`;
-  const accountTotals = new Map();
-  glAccounts.forEach((account) => {
-    const category = normalizeCategory(account.category);
-    if (category !== "expense" && category !== "expenses" && category !== "income") return;
-    accountTotals.set(String(account.accountNumber), {
-      ...account,
-      category: category === "expenses" ? "expense" : category,
-      debit: 0,
-      credit: 0,
-    });
-  });
-
-  transactions.filter((transaction) => transaction.budgetMonth === budgetMonth)
-    .forEach((transaction) => {
-      const amount = amountValue(transaction.amount);
-      [[transaction.debitGl, "debit"], [transaction.creditGl, "credit"]]
-        .forEach(([code, side]) => {
-          const account = accountTotals.get(String(Number(code)));
-          if (account) account[side] += amount;
-        });
-    });
-
-  const statementAccounts = [...accountTotals.values()]
-    .filter((account) => account.debit !== 0 || account.credit !== 0)
-    .map((account) => ({
-      ...account,
-      balance: account.category === "expense"
-        ? account.debit - account.credit
-        : account.credit - account.debit,
-    }))
-    .sort((first, second) => first.accountNumber - second.accountNumber);
-  const incomeAccounts = statementAccounts.filter((account) => account.category === "income");
-  const expenseAccounts = statementAccounts.filter((account) => account.category === "expense");
-  const totalIncome = incomeAccounts.reduce((total, account) => total + account.balance, 0);
-  const totalExpense = expenseAccounts.reduce((total, account) => total + account.balance, 0);
+function renderIncomeExpenseStatement(year, month, statement, affairsRowCount) {
+  const { incomeAccounts, expenseAccounts, totalIncome, totalExpense, netIncome } = statement;
+  const statementRowCount = incomeAccounts.length + expenseAccounts.length + 5;
+  const blankRowsNeeded = Math.max(0, affairsRowCount + 1 - statementRowCount);
+  const incomeBlankRowCount = Math.ceil(blankRowsNeeded / 2);
+  const expenseBlankRowCount = Math.floor(blankRowsNeeded / 2);
+  const blankRows = (count) => Array.from({ length: count }, () =>
+    '<tr class="income-expense-padding-row"><td colspan="4"></td></tr>'
+  ).join("");
   const accountRows = (accounts) => accounts.map((account) => `<tr>
     <td>${TaskTracker.esc(account.accountNumber)}</td>
-    <td class="income-expense-account-name"><span>${TaskTracker.esc(account.accountName)}</span>
+    <td class="income-expense-account-name"><div class="income-expense-account-content">
+      <span>${TaskTracker.esc(account.accountName)}</span>
       ${transactionDetailsButton(account.accountNumber, account.accountName)}
-    </td>
+    </div></td>
     <td>${TaskTracker.esc(formatAmount(account.balance))}</td>
     <td></td>
   </tr>`).join("");
   const spacerRow = '<tr class="income-expense-spacer"><td colspan="4"></td></tr>';
 
-  incomeExpenseStatementTitle.textContent =
-    `Income and Expense Statement for the month of ${months[month - 1].slice(0, 3)}-${year}`;
+  incomeExpenseStatementPeriod.textContent =
+    `for the month of ${months[month - 1]}-${year}`;
   incomeExpenseStatementRows.innerHTML = [
     accountRows(incomeAccounts),
+    blankRows(incomeBlankRowCount),
     `<tr class="income-expense-total"><td></td><th scope="row">Total Income</th><td></td><td>${TaskTracker.esc(formatAmount(totalIncome))}</td></tr>`,
     spacerRow,
     accountRows(expenseAccounts),
+    blankRows(expenseBlankRowCount),
     `<tr class="income-expense-total"><td></td><th scope="row">Total Expense</th><td></td><td>${TaskTracker.esc(formatAmount(totalExpense))}</td></tr>`,
     spacerRow,
-    `<tr class="income-expense-net"><td></td><th scope="row" colspan="2">Net Income (total income-total expense)</th><td>${TaskTracker.esc(formatAmount(totalIncome - totalExpense))}</td></tr>`,
+    `<tr class="income-expense-net"><td></td><th scope="row" colspan="2">Net Income (total income-total expense)</th><td>${TaskTracker.esc(formatAmount(netIncome))}</td></tr>`,
   ].join("");
 }
 
@@ -447,9 +486,14 @@ function renderSummary() {
 
   $("budget-balance-value").textContent = formatAmount(actualCredit - actualDebit);
   $("budget-planned-balance").textContent = formatAmount(plannedCredit - plannedDebit);
+  const incomeExpenseStatement = calculateIncomeExpenseStatement(year, month);
+  const incomeExpenseRowCount = incomeExpenseStatement.incomeAccounts.length +
+    incomeExpenseStatement.expenseAccounts.length + 5;
   renderGLTransactionSummary(year, month);
-  renderStatementOfAffairs(year, month);
-  renderIncomeExpenseStatement(year, month);
+  const affairsRowCount = renderStatementOfAffairs(
+    year, month, incomeExpenseStatement.netIncome, incomeExpenseRowCount
+  );
+  renderIncomeExpenseStatement(year, month, incomeExpenseStatement, affairsRowCount);
   renderItemTable(debitItemRows, ["expense", "asset"], plannedDebit, actualDebit);
   renderItemTable(creditItemRows, ["liability", "income", "ownersequity"], plannedCredit, actualCredit);
 }
