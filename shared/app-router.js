@@ -60,6 +60,18 @@ const routes = {
     css: "budget/budget-transaction/budget-transaction.css",
     module: "budget/budget-transaction/budget-transaction.js",
     title: "Budget Transaction"
+  },
+  "budget-item-monthly-summary": {
+    page: "budget/budget-report/item-wise-monthly-summary.html",
+    css: "budget/budget-report/item-wise-monthly-summary.css",
+    module: "budget/budget-report/item-wise-monthly-summary.js",
+    title: "Item Wise Monthly Summary Report"
+  },
+  "budget-yearly-item-report": {
+    page: "budget/budget-report/yearly-item-report.html",
+    css: "budget/budget-report/yearly-item-report.css",
+    module: "budget/budget-report/yearly-item-report.js",
+    title: "Yearly Item Wise Report"
   }
 };
 const pageRoutes = new Map(
@@ -73,6 +85,8 @@ const views = new Map();
 const routeStyles = new Map();
 const navigationLinks = document.querySelectorAll("[data-app-route]");
 const budgetMenu = document.getElementById("budget-menu");
+const budgetReportMenu = document.getElementById("budget-report-menu");
+const budgetReportRoutes = new Set(["budget-item-monthly-summary", "budget-yearly-item-report"]);
 
 function resolveRoute(url) {
   if (url.origin !== appUrl.origin) return null;
@@ -156,8 +170,12 @@ function activateRoute(route, params, notify = true) {
     else link.removeAttribute("aria-current");
   });
   if (budgetMenu) {
-    budgetMenu.classList.toggle("active", route.startsWith("budget-"));
+    budgetMenu.classList.toggle("active", route.startsWith("budget-") && !budgetReportRoutes.has(route));
     budgetMenu.open = false;
+  }
+  if (budgetReportMenu) {
+    budgetReportMenu.classList.toggle("active", budgetReportRoutes.has(route));
+    budgetReportMenu.open = false;
   }
 
   if (notify && route === "task-details") {
