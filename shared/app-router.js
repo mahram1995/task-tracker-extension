@@ -72,6 +72,12 @@ const routes = {
     css: "budget/budget-report/yearly-item-report.css",
     module: "budget/budget-report/yearly-item-report.js",
     title: "Yearly Item Wise Report"
+  },
+  "budget-yearly-summary-report": {
+    page: "budget/budget-report/yearly-summary-report.html",
+    css: "budget/budget-report/yearly-summary-report.css",
+    module: "budget/budget-report/yearly-summary-report.js",
+    title: "Yearly Summary Report"
   }
 };
 const pageRoutes = new Map(
@@ -86,7 +92,11 @@ const routeStyles = new Map();
 const navigationLinks = document.querySelectorAll("[data-app-route]");
 const budgetMenu = document.getElementById("budget-menu");
 const budgetReportMenu = document.getElementById("budget-report-menu");
-const budgetReportRoutes = new Set(["budget-item-monthly-summary", "budget-yearly-item-report"]);
+const budgetReportRoutes = new Set([
+  "budget-item-monthly-summary",
+  "budget-yearly-item-report",
+  "budget-yearly-summary-report",
+]);
 
 function resolveRoute(url) {
   if (url.origin !== appUrl.origin) return null;

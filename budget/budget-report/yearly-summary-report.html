@@ -1,0 +1,22 @@
+<main class="budget-yearly-summary-report">
+  <header class="budget-yearly-summary-report-title">
+    <h2>Yearly Summary Report</h2>
+  </header>
+  <section class="budget-yearly-summary-report-filters" aria-label="Report filters">
+    <label for="budget-yearly-summary-category">Select Category:
+      <select id="budget-yearly-summary-category"></select>
+    </label>
+    <nav aria-label="Budget report shortcuts">
+      <a href="../../app.html?route=budget-item-monthly-summary">Go To Report</a>
+      <a href="../../app.html?route=budget-dashboard">Go To Dashboard</a>
+    </nav>
+  </section>
+  <p id="budget-yearly-summary-status" class="budget-yearly-summary-status" role="status" aria-live="polite" hidden></p>
+  <div class="budget-yearly-summary-table-wrap">
+    <table class="budget-yearly-summary-table">
+      <thead id="budget-yearly-summary-head"></thead>
+      <tbody id="budget-yearly-summary-rows"></tbody>
+      <tfoot id="budget-yearly-summary-total"></tfoot>
+    </table>
+  </div>
+</main>
