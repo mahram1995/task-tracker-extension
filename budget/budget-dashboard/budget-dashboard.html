@@ -181,6 +181,38 @@
     </article>
   </section>
 </main>
+<dialog id="budget-item-comparison-dialog" aria-labelledby="budget-item-comparison-dialog-title">
+  <div class="budget-item-comparison-dialog-content">
+    <div class="budget-item-comparison-dialog-heading">
+      <h2 id="budget-item-comparison-dialog-title"></h2>
+      <button id="budget-item-comparison-dialog-close" class="ghost" type="button">Close</button>
+    </div>
+    <div class="budget-item-comparison-dialog-periods">
+      <section class="budget-item-comparison-dialog-period" aria-labelledby="budget-item-comparison-previous-title">
+        <h3 id="budget-item-comparison-previous-title"></h3>
+        <div class="budget-item-comparison-dialog-table-wrap">
+          <table class="budget-item-comparison-dialog-table">
+            <thead>
+              <tr><th scope="col">Txn Date</th><th scope="col">Details</th><th scope="col">Amount</th></tr>
+            </thead>
+            <tbody id="budget-item-comparison-previous-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="budget-item-comparison-dialog-period" aria-labelledby="budget-item-comparison-selected-title">
+        <h3 id="budget-item-comparison-selected-title"></h3>
+        <div class="budget-item-comparison-dialog-table-wrap">
+          <table class="budget-item-comparison-dialog-table">
+            <thead>
+              <tr><th scope="col">Txn Date</th><th scope="col">Details</th><th scope="col">Amount</th></tr>
+            </thead>
+            <tbody id="budget-item-comparison-selected-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+</dialog>
 <dialog id="budget-income-expense-dialog" aria-labelledby="budget-income-expense-dialog-title">
   <div class="income-expense-dialog-content">
     <div class="income-expense-dialog-heading">

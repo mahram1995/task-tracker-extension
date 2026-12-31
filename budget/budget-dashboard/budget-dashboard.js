@@ -26,6 +26,12 @@ const itemActualComparisonTitle = $("budget-item-actual-comparison-title");
 const itemActualComparisonPeriod = $("budget-item-actual-comparison-period");
 const itemActualComparisonLegend = $("budget-item-actual-comparison-legend");
 const itemActualComparisonRows = $("budget-item-actual-comparison-rows");
+const itemComparisonDialog = $("budget-item-comparison-dialog");
+const itemComparisonDialogTitle = $("budget-item-comparison-dialog-title");
+const itemComparisonPreviousTitle = $("budget-item-comparison-previous-title");
+const itemComparisonSelectedTitle = $("budget-item-comparison-selected-title");
+const itemComparisonPreviousRows = $("budget-item-comparison-previous-rows");
+const itemComparisonSelectedRows = $("budget-item-comparison-selected-rows");
 const incomeExpenseDialog = $("budget-income-expense-dialog");
 const incomeExpenseDialogTitle = $("budget-income-expense-dialog-title");
 const incomeExpenseDialogRows = $("budget-income-expense-dialog-rows");
@@ -228,7 +234,19 @@ function renderItemActualComparisonChart(year, month) {
       const selectedNegative = item.selectedAmount < 0 ? " is-negative" : "";
       const previousNegative = item.previousAmount < 0 ? " is-negative" : "";
       return `<li class="budget-item-actual-comparison-row">
-        <span class="budget-item-actual-comparison-name">${TaskTracker.esc(item.itemName)}</span>
+        <span class="budget-item-actual-comparison-name">
+          <button type="button" class="gl-transaction-details-button budget-item-comparison-details-button"
+            data-item-transaction-details="${TaskTracker.esc(item.itemCode)}"
+            data-item-name="${TaskTracker.esc(item.itemName)}"
+            aria-label="Compare ${TaskTracker.esc(item.itemName)} transactions for ${TaskTracker.esc(previousLabel)} and ${TaskTracker.esc(selectedLabel)}"
+            title="View transaction comparison">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+          <span>${TaskTracker.esc(item.itemName)}</span>
+        </span>
         <span class="budget-item-actual-comparison-series" aria-label="${TaskTracker.esc(selectedLabel)}: ${TaskTracker.esc(formatAmount(item.selectedAmount))}">
           <span class="budget-item-actual-comparison-track">
             <span class="budget-item-actual-comparison-bar${selectedNegative}" style="width: ${selectedWidth}%"></span>
@@ -246,6 +264,49 @@ function renderItemActualComparisonChart(year, month) {
     : `<li class="budget-item-actual-comparison-empty">
         No actual amounts for ${TaskTracker.esc(category)} in ${TaskTracker.esc(selectedLabel)} or ${TaskTracker.esc(previousLabel)}.
       </li>`;
+}
+
+function formatTransactionDate(value) {
+  const dateText = String(value ?? "").slice(0, 10);
+  const date = new Date(`${dateText}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? String(value ?? "")
+    : date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function renderItemComparisonTransactions(target, itemCode, budgetMonth) {
+  const itemTransactions = transactions
+    .filter((transaction) =>
+      Number(transaction.itemCode) === itemCode &&
+      String(transaction.budgetMonth) === budgetMonth)
+    .sort((first, second) =>
+      String(first.txnDate).localeCompare(String(second.txnDate)) ||
+      String(first.transactionId).localeCompare(String(second.transactionId)));
+  target.innerHTML = itemTransactions.length
+    ? itemTransactions.map((transaction) => `<tr>
+        <td>${TaskTracker.esc(formatTransactionDate(transaction.txnDate))}</td>
+        <td>${TaskTracker.esc(transaction.description || "")}</td>
+        <td>${TaskTracker.esc(formatAmount(transaction.amount))}</td>
+      </tr>`).join("")
+    : '<tr><td class="budget-item-comparison-dialog-empty" colspan="3">No transactions for this item in this month.</td></tr>';
+}
+
+function openItemComparisonTransactions(itemCode, itemName) {
+  const year = Number(yearSelect.value);
+  const month = Number(monthSelect.value);
+  const previousMonth = month === 1 ? 12 : month - 1;
+  const previousYear = month === 1 ? year - 1 : year;
+  const selectedBudgetMonth = `${String(month).padStart(2, "0")}-${year}`;
+  const previousBudgetMonth = `${String(previousMonth).padStart(2, "0")}-${previousYear}`;
+  const selectedLabel = `${months[month - 1]} ${year}`;
+  const previousLabel = `${months[previousMonth - 1]} ${previousYear}`;
+
+  itemComparisonDialogTitle.textContent = `${itemName} — Transaction Comparison`;
+  itemComparisonPreviousTitle.textContent = `Previous Month: ${previousLabel}`;
+  itemComparisonSelectedTitle.textContent = `Selected Month: ${selectedLabel}`;
+  renderItemComparisonTransactions(itemComparisonPreviousRows, itemCode, previousBudgetMonth);
+  renderItemComparisonTransactions(itemComparisonSelectedRows, itemCode, selectedBudgetMonth);
+  itemComparisonDialog.showModal();
 }
 
 function renderGLTransactionSummary(year, month) {
@@ -691,6 +752,11 @@ itemActualComparisonCategories.addEventListener("change", (event) => {
   selectedComparisonCategory = event.target.value;
   renderItemActualComparisonChart(Number(yearSelect.value), Number(monthSelect.value));
 });
+itemActualComparisonRows.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-item-transaction-details]");
+  if (!button) return;
+  openItemComparisonTransactions(Number(button.dataset.itemTransactionDetails), button.dataset.itemName);
+});
 incomeExpenseStatementRows.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-gl-transaction-account]");
   if (button) openGLTransactionDetails(button.dataset.glTransactionAccount);
@@ -706,6 +772,7 @@ if (statementOfAffairsRows) {
   });
 }
 $("budget-income-expense-dialog-close").addEventListener("click", () => incomeExpenseDialog.close());
+$("budget-item-comparison-dialog-close").addEventListener("click", () => itemComparisonDialog.close());
 syncButton.addEventListener("click", async () => {
   if (!isGoogleSheetsReady()) {
     toast("Connect Google Sheets in Settings before syncing budget data.");

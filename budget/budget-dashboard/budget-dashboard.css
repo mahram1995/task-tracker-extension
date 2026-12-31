@@ -475,10 +475,24 @@
   font-size: 12px;
 }
 .budget-item-actual-comparison-name {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
   overflow: hidden;
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.budget-item-comparison-details-button {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+}
+.budget-item-comparison-details-button svg {
+  width: 16px;
+  height: 16px;
 }
 .budget-item-actual-comparison-series {
   display: grid;
@@ -514,6 +528,72 @@
 .budget-item-actual-comparison-empty {
   padding: 18px;
   color: #555;
+  text-align: center;
+}
+#budget-item-comparison-dialog {
+  width: min(1200px, 96vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.budget-item-comparison-dialog-content {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+.budget-item-comparison-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.budget-item-comparison-dialog-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.budget-item-comparison-dialog-periods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.budget-item-comparison-dialog-period { min-width: 0; }
+.budget-item-comparison-dialog-period h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.budget-item-comparison-dialog-table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+}
+.budget-item-comparison-dialog-table {
+  width: 100%;
+  min-width: 320px;
+  border-collapse: collapse;
+}
+.budget-item-comparison-dialog-table th,
+.budget-item-comparison-dialog-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.budget-item-comparison-dialog-table thead th {
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12px;
+}
+.budget-item-comparison-dialog-table td:nth-child(2) {
+  width: 100%;
+  white-space: normal;
+}
+.budget-item-comparison-dialog-table th:last-child,
+.budget-item-comparison-dialog-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.budget-item-comparison-dialog-empty {
+  padding: 18px;
+  color: var(--muted);
   text-align: center;
 }
 .budget-item-summary-grid {
@@ -578,5 +658,6 @@
   .budget-item-actual-comparison-row { grid-template-columns: minmax(70px, 28%) minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
   .budget-item-actual-comparison-series { grid-template-columns: minmax(0, 1fr) minmax(36px, auto); gap: 3px; }
   .budget-item-actual-comparison-value { font-size: 11px; }
+  .budget-item-comparison-dialog-periods { grid-template-columns: minmax(0, 1fr); }
   .budget-item-summary-grid { grid-template-columns: minmax(0, 1fr); }
 }
