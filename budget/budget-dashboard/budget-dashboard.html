@@ -117,6 +117,25 @@
     <ol id="budget-item-actual-chart-rows" class="budget-item-actual-chart-rows"
       aria-labelledby="budget-item-actual-chart-title"></ol>
   </section>
+  <section class="budget-item-actual-comparison-chart" aria-labelledby="budget-item-actual-comparison-title">
+    <div class="budget-item-actual-chart-header">
+      <div>
+        <h3 id="budget-item-actual-comparison-title">Item Wise Actual Comparison</h3>
+        <p id="budget-item-actual-comparison-period" class="budget-item-actual-chart-period"></p>
+      </div>
+      <fieldset id="budget-item-actual-comparison-categories" class="budget-item-actual-chart-categories">
+        <legend>Category</legend>
+        <label><input type="radio" name="budget-item-actual-comparison-category" value="expense" checked> Expense</label>
+        <label><input type="radio" name="budget-item-actual-comparison-category" value="asset"> Asset</label>
+        <label><input type="radio" name="budget-item-actual-comparison-category" value="income"> Income</label>
+        <label><input type="radio" name="budget-item-actual-comparison-category" value="liability"> Liability</label>
+      </fieldset>
+      <div id="budget-item-actual-comparison-legend" class="budget-item-actual-comparison-legend"
+        aria-label="Chart legend"></div>
+    </div>
+    <ol id="budget-item-actual-comparison-rows" class="budget-item-actual-comparison-rows"
+      aria-labelledby="budget-item-actual-comparison-title"></ol>
+  </section>
   <section class="budget-item-summary-grid" aria-label="Budget items for selected month">
     <article class="budget-item-summary-panel debit-items-panel">
       <h3>Asset &amp; Expense</h3>

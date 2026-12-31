@@ -21,16 +21,23 @@ const itemActualChartTitle = $("budget-item-actual-chart-title");
 const itemActualChartPeriod = $("budget-item-actual-chart-period");
 const itemActualChartCategories = $("budget-item-actual-chart-categories");
 const itemActualChartRows = $("budget-item-actual-chart-rows");
+const itemActualComparisonCategories = $("budget-item-actual-comparison-categories");
+const itemActualComparisonTitle = $("budget-item-actual-comparison-title");
+const itemActualComparisonPeriod = $("budget-item-actual-comparison-period");
+const itemActualComparisonLegend = $("budget-item-actual-comparison-legend");
+const itemActualComparisonRows = $("budget-item-actual-comparison-rows");
 const incomeExpenseDialog = $("budget-income-expense-dialog");
 const incomeExpenseDialogTitle = $("budget-income-expense-dialog-title");
 const incomeExpenseDialogRows = $("budget-income-expense-dialog-rows");
 const incomeExpenseDialogTotal = $("budget-income-expense-dialog-total");
 const syncButton = $("budget-dashboard-sync");
 let declarations = [];
+let allBudgetDeclarations = [];
 let transactions = [];
 let glAccounts = [];
 let loadingPromise = null;
 let selectedChartCategory = "expense";
+let selectedComparisonCategory = "expense";
 
 const months = [
   "January", "February", "March", "April", "May", "June",
@@ -161,6 +168,84 @@ function renderItemActualChart(year, month) {
       </li>`;
     }).join("")
     : '<li class="budget-item-actual-chart-empty">No actual amounts for this category in the selected month.</li>';
+}
+
+function renderItemActualComparisonChart(year, month) {
+  const previousMonth = month === 1 ? 12 : month - 1;
+  const previousYear = month === 1 ? year - 1 : year;
+  const category = categories[selectedComparisonCategory];
+  itemActualComparisonTitle.textContent = `Item Wise ${category} Actual Comparison`;
+  const itemTotals = new Map();
+  allBudgetDeclarations
+    .filter((declaration) =>
+      includeInBudgetSummary(declaration) &&
+      normalizeCategory(declaration.category) === selectedComparisonCategory &&
+      ((Number(declaration.year) === year && Number(declaration.month) === month) ||
+        (Number(declaration.year) === previousYear && Number(declaration.month) === previousMonth)))
+    .forEach((declaration) => {
+      const itemCode = Number(declaration.itemCode);
+      let item = itemTotals.get(itemCode);
+      if (!item) {
+        item = {
+          itemCode,
+          itemName: declaration.itemName,
+          selectedAmount: 0,
+          previousAmount: 0,
+        };
+        itemTotals.set(itemCode, item);
+      }
+      const amount = amountValue(declaration.actualCost);
+      if (Number(declaration.year) === year && Number(declaration.month) === month) {
+        item.selectedAmount += amount;
+      } else {
+        item.previousAmount += amount;
+      }
+    });
+
+  const items = [...itemTotals.values()]
+    .filter((item) => item.selectedAmount !== 0 || item.previousAmount !== 0)
+    .sort((first, second) =>
+      Math.abs(second.selectedAmount) - Math.abs(first.selectedAmount) ||
+      first.itemName.localeCompare(second.itemName) ||
+      first.itemCode - second.itemCode);
+  const maxAmount = Math.max(...items.flatMap((item) =>
+    [Math.abs(item.selectedAmount), Math.abs(item.previousAmount)]), 0);
+  const selectedLabel = `${months[month - 1]} ${year}`;
+  const previousLabel = `${months[previousMonth - 1]} ${previousYear}`;
+
+  itemActualComparisonPeriod.textContent = `${selectedLabel} vs ${previousLabel}`;
+  itemActualComparisonLegend.innerHTML = `
+    <span class="budget-item-actual-comparison-legend-item">
+      <span class="budget-item-actual-comparison-swatch" aria-hidden="true"></span>${TaskTracker.esc(selectedLabel)}
+    </span>
+    <span class="budget-item-actual-comparison-legend-item">
+      <span class="budget-item-actual-comparison-swatch is-previous" aria-hidden="true"></span>${TaskTracker.esc(previousLabel)}
+    </span>`;
+  itemActualComparisonRows.innerHTML = items.length
+    ? items.map((item) => {
+      const selectedWidth = maxAmount ? Math.abs(item.selectedAmount) / maxAmount * 100 : 0;
+      const previousWidth = maxAmount ? Math.abs(item.previousAmount) / maxAmount * 100 : 0;
+      const selectedNegative = item.selectedAmount < 0 ? " is-negative" : "";
+      const previousNegative = item.previousAmount < 0 ? " is-negative" : "";
+      return `<li class="budget-item-actual-comparison-row">
+        <span class="budget-item-actual-comparison-name">${TaskTracker.esc(item.itemName)}</span>
+        <span class="budget-item-actual-comparison-series" aria-label="${TaskTracker.esc(selectedLabel)}: ${TaskTracker.esc(formatAmount(item.selectedAmount))}">
+          <span class="budget-item-actual-comparison-track">
+            <span class="budget-item-actual-comparison-bar${selectedNegative}" style="width: ${selectedWidth}%"></span>
+          </span>
+          <span class="budget-item-actual-comparison-value">${TaskTracker.esc(formatAmount(item.selectedAmount))}</span>
+        </span>
+        <span class="budget-item-actual-comparison-series" aria-label="${TaskTracker.esc(previousLabel)}: ${TaskTracker.esc(formatAmount(item.previousAmount))}">
+          <span class="budget-item-actual-comparison-track">
+            <span class="budget-item-actual-comparison-bar is-previous${previousNegative}" style="width: ${previousWidth}%"></span>
+          </span>
+          <span class="budget-item-actual-comparison-value">${TaskTracker.esc(formatAmount(item.previousAmount))}</span>
+        </span>
+      </li>`;
+    }).join("")
+    : `<li class="budget-item-actual-comparison-empty">
+        No actual amounts for ${TaskTracker.esc(category)} in ${TaskTracker.esc(selectedLabel)} or ${TaskTracker.esc(previousLabel)}.
+      </li>`;
 }
 
 function renderGLTransactionSummary(year, month) {
@@ -532,6 +617,7 @@ function renderSummary() {
   );
   renderIncomeExpenseStatement(year, month, incomeExpenseStatement, affairsRowCount);
   renderItemActualChart(year, month);
+  renderItemActualComparisonChart(year, month);
   renderItemTable(debitItemRows, ["expense", "asset"], plannedDebit, actualDebit);
   renderItemTable(creditItemRows, ["liability", "income", "ownersequity"], plannedCredit, actualCredit);
 }
@@ -555,10 +641,11 @@ async function loadSummaryData() {
   loadingPromise = (async () => {
     let loaded = true;
     try {
-      declarations = await loadBudgetDeclarations();
+      allBudgetDeclarations = await loadBudgetDeclarations();
     } catch (error) {
       console.error("Could not load budget declarations:", error);
-      declarations = getBudgetDeclarations().filter((declaration) =>
+      allBudgetDeclarations = getBudgetDeclarations();
+      declarations = allBudgetDeclarations.filter((declaration) =>
         declaration.year === Number(yearSelect.value) &&
         declaration.month === Number(monthSelect.value));
       toast(`Could not load budget declarations: ${error.message}`);
@@ -599,6 +686,11 @@ itemActualChartCategories.addEventListener("change", (event) => {
   selectedChartCategory = event.target.value;
   renderItemActualChart(Number(yearSelect.value), Number(monthSelect.value));
 });
+itemActualComparisonCategories.addEventListener("change", (event) => {
+  if (!event.target.matches('input[name="budget-item-actual-comparison-category"]')) return;
+  selectedComparisonCategory = event.target.value;
+  renderItemActualComparisonChart(Number(yearSelect.value), Number(monthSelect.value));
+});
 incomeExpenseStatementRows.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-gl-transaction-account]");
   if (button) openGLTransactionDetails(button.dataset.glTransactionAccount);
@@ -629,7 +721,7 @@ syncButton.addEventListener("click", async () => {
   }
 });
 document.addEventListener("tracker:budget-declarations-changed", (event) => {
-  declarations = event.detail.declarations;
+  allBudgetDeclarations = event.detail.declarations;
   renderSummary();
 });
 document.addEventListener("tracker:budget-transactions-changed", (event) => {
