@@ -105,16 +105,17 @@ function renderReports() {
 
   const count = (status) => rows.filter((task) => task.taskStatus === status).length;
   const completed = count("Completed");
-  const completionRate = rows.length ? Math.round((completed / rows.length) * 100) : 0;
+  const percentage = (value) => rows.length ? Math.round((value / rows.length) * 100) : 0;
+  const completionRate = percentage(completed);
   const overdue = rows.filter(isOverdue).length;
   $("r-stats").innerHTML = [
-    ["main", rows.length, "Total tasks"],
-    ["", completionRate + "%", "Completed"],
-    ["", count("In Progress"), "In progress"],
-    ["", count("Backlog"), "Backlog"],
-    ["", count("Not Started"), "Not started"],
-    ["", count("On Hold"), "On hold"],
-    ["", overdue, "Overdue"],
+    ["main", rows.length, `Total tasks ${percentage(rows.length)}%`],
+    ["", completed, `Completed tasks ${completionRate}%`],
+    ["", count("In Progress"), `In progress ${percentage(count("In Progress"))}%`],
+    ["", count("Backlog"), `Backlog ${percentage(count("Backlog"))}%`],
+    ["", count("Not Started"), `Not started ${percentage(count("Not Started"))}%`],
+    ["", count("On Hold"), `On hold ${percentage(count("On Hold"))}%`],
+    ["", overdue, `Overdue ${percentage(overdue)}%`],
   ].map(([style, value, label]) => `<div class="stat ${style}"><b>${value}</b><span>${label}</span></div>`).join("");
 
   $("r-by-status").innerHTML = bars(STATUSES.map((status) => [status, count(status)]), (status) => statusVar[status]);

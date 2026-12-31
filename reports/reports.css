@@ -1,4 +1,5 @@
 .report-toolbar .seg { flex-shrink: 0; }
+#r-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 #r-table { min-width: 1080px; }
 #r-table th:first-child,
 #r-table td:first-child { min-width: 120px; white-space: nowrap; }

@@ -26,14 +26,18 @@ function renderDashboard() {
   const todayTasks = tasks.filter((task) => task.date === today());
   const active = tasks.filter((task) => task.taskStatus !== "Completed").length;
   const overdue = tasks.filter(isOverdue).length;
+  const taskPercentage = (count) => tasks.length ? Math.round((count / tasks.length) * 100) : 0;
+  const completed = tasks.filter((task) => task.taskStatus === "Completed").length;
+  const backlog = tasks.filter((task) => task.taskStatus === "Backlog").length;
+  const inProgress = tasks.filter((task) => task.taskStatus === "In Progress").length;
   $("dashboard-date").textContent = pretty(today(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   $("dashboard-stats").innerHTML = [
-    ["main", todayTasks.length, "Tasks today"],
-    ["", tasks.length, "All tasks"],
-    ["", tasks.filter((task) => task.taskStatus === "Completed").length, "Completed tasks"],
-    ["", tasks.filter((task) => task.taskStatus === "Backlog").length, "Backlog"],
-    ["", tasks.filter((task) => task.taskStatus === "In Progress").length, "In progress"],
-    ["", overdue, "Overdue"],
+    ["main", todayTasks.length, `Tasks today ${taskPercentage(todayTasks.length)}%`],
+    ["", tasks.length, `All tasks ${taskPercentage(tasks.length)}%`],
+    ["", completed, `Completed tasks ${taskPercentage(completed)}%`],
+    ["", backlog, `Backlog ${taskPercentage(backlog)}%`],
+    ["", inProgress, `In progress ${taskPercentage(inProgress)}%`],
+    ["", overdue, `Overdue ${taskPercentage(overdue)}%`],
   ].map(([style, value, label]) => `<div class="stat ${style}"><b>${value}</b><span>${label}</span></div>`).join("");
 
   $("dashboard-status").innerHTML = bars(STATUSES.map((status) => [
