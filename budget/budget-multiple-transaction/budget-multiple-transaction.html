@@ -1,0 +1,65 @@
+<main class="multiple-budget-transaction-page">
+  <div class="multiple-budget-transaction-heading">
+    <div class="report-head">
+      <h2>Multiple Budget Transaction Entry</h2>
+      <p>Add transactions to the temporary list, then save all transactions one by one.</p>
+    </div>
+    <button id="multiple-budget-transaction-back" class="primary" type="button">Back</button>
+  </div>
+  <section class="panel multiple-budget-transaction-form-panel" aria-labelledby="multiple-budget-transaction-form-title">
+    <h3 id="multiple-budget-transaction-form-title">New budget transaction</h3>
+    <form id="multiple-budget-transaction-form" novalidate>
+      <label for="multiple-budget-transaction-month">Budget month
+        <select id="multiple-budget-transaction-month" required></select>
+      </label>
+      <label for="multiple-budget-transaction-item">Budget item declaration
+        <select id="multiple-budget-transaction-item" required></select>
+      </label>
+      <label for="multiple-budget-transaction-category">Category
+        <input id="multiple-budget-transaction-category" type="text" readonly>
+      </label>
+      <label for="multiple-budget-transaction-date">Transaction date
+        <input id="multiple-budget-transaction-date" type="date" required>
+      </label>
+      <label for="multiple-budget-transaction-description">Description
+        <input id="multiple-budget-transaction-description" type="text" maxlength="500" required>
+      </label>
+      <label for="multiple-budget-transaction-amount">Amount
+        <input id="multiple-budget-transaction-amount" type="number" min="0.01" step="any" required>
+      </label>
+      <label for="multiple-budget-transaction-gl">GL account
+        <select id="multiple-budget-transaction-gl" required></select>
+      </label>
+      <p id="multiple-budget-transaction-form-status" class="multiple-budget-transaction-status" role="status" aria-live="polite" hidden></p>
+      <div class="actions">
+        <button id="multiple-budget-transaction-add" class="primary" type="submit">Add transaction</button>
+      </div>
+    </form>
+  </section>
+  <section class="panel multiple-budget-transaction-list-panel" aria-labelledby="multiple-budget-transaction-list-title">
+    <div class="multiple-budget-transaction-list-heading">
+      <h3 id="multiple-budget-transaction-list-title">Temporary transaction list</h3>
+      <button id="multiple-budget-transaction-save" class="primary" type="button" disabled>Save all transactions</button>
+    </div>
+    <p id="multiple-budget-transaction-page-status" class="multiple-budget-transaction-status" role="status" aria-live="polite" hidden></p>
+    <div class="multiple-budget-transaction-table-wrap">
+      <table id="multiple-budget-transaction-table">
+        <thead>
+          <tr>
+            <th>Month</th>
+            <th>Date</th>
+            <th>Budget item</th>
+            <th>Category</th>
+            <th>Description</th>
+            <th>Amount</th>
+            <th>GL account</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="multiple-budget-transaction-empty" class="multiple-budget-transaction-empty">No temporary transactions added.</p>
+    </div>
+  </section>
+</main>

@@ -1,0 +1,61 @@
+.multiple-budget-transaction-page { width: 95%; max-width: none; }
+.multiple-budget-transaction-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; margin-bottom: 14px;
+}
+.multiple-budget-transaction-heading .report-head { margin: 0; }
+.multiple-budget-transaction-heading .report-head p { margin: 2px 0 0; color: var(--muted); }
+.multiple-budget-transaction-form-panel { margin-bottom: 14px; }
+.multiple-budget-transaction-form-panel h3 { margin-top: 0; }
+#multiple-budget-transaction-form {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+}
+#multiple-budget-transaction-form label {
+  display: grid; gap: 5px; font-size: 13px; font-weight: 600;
+}
+#multiple-budget-transaction-form input, #multiple-budget-transaction-form select {
+  width: 100%; height: 36px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+#multiple-budget-transaction-form input[readonly], #multiple-budget-transaction-form :disabled {
+  background: var(--bg); color: var(--muted);
+}
+#multiple-budget-transaction-form .actions {
+  grid-column: 1 / -1; display: flex; justify-content: flex-end;
+}
+.multiple-budget-transaction-status { margin: 0; color: var(--muted); }
+.multiple-budget-transaction-status.error { color: var(--danger); }
+.multiple-budget-transaction-status.success { color: var(--accent); font-weight: 600; }
+.multiple-budget-transaction-list-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.multiple-budget-transaction-list-heading h3 { margin-top: 0; }
+.multiple-budget-transaction-table-wrap { overflow-x: auto; }
+#multiple-budget-transaction-table { width: 100%; min-width: 1100px; border-collapse: collapse; }
+#multiple-budget-transaction-table th, #multiple-budget-transaction-table td {
+  padding: 6px 8px; text-align: left; vertical-align: middle;
+}
+#multiple-budget-transaction-table th { color: var(--muted); font-size: 12px; }
+#multiple-budget-transaction-table td:nth-child(6) { text-align: right; white-space: nowrap; }
+#multiple-budget-transaction-table td:last-child { text-align: right; }
+.multiple-budget-transaction-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.multiple-budget-transaction-editor input, .multiple-budget-transaction-editor select {
+  width: 100%; min-width: 110px; height: 32px; padding: 0 7px;
+  border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.multiple-budget-transaction-editor input[readonly] { background: var(--bg); color: var(--muted); }
+.multiple-budget-transaction-editor td:nth-child(5) input { min-width: 150px; }
+.multiple-budget-transaction-editor td:nth-child(7) select { min-width: 170px; }
+.multiple-budget-transaction-empty { margin: 18px 0; color: var(--muted); text-align: center; }
+.multiple-budget-transaction-row-error { color: var(--danger); }
+.multiple-budget-transaction-row-success { color: var(--accent); }
+@media (max-width: 900px) {
+  #multiple-budget-transaction-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .multiple-budget-transaction-heading,
+  .multiple-budget-transaction-list-heading { align-items: flex-start; flex-direction: column; }
+  #multiple-budget-transaction-form { grid-template-columns: 1fr; }
+}

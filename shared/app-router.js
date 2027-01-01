@@ -61,6 +61,12 @@ const routes = {
     module: "budget/budget-transaction/budget-transaction.js",
     title: "Budget Transaction"
   },
+  "budget-multiple-transaction": {
+    page: "budget/budget-multiple-transaction/budget-multiple-transaction.html",
+    css: "budget/budget-multiple-transaction/budget-multiple-transaction.css",
+    module: "budget/budget-multiple-transaction/budget-multiple-transaction.js",
+    title: "Multiple Budget Transaction Entry"
+  },
   "budget-item-monthly-summary": {
     page: "budget/budget-report/item-wise-monthly-summary/item-wise-monthly-summary.html",
     css: "budget/budget-report/item-wise-monthly-summary/item-wise-monthly-summary.css",
