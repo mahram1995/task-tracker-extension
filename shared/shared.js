@@ -3370,6 +3370,18 @@ window.TaskTracker = (() => {
     return persist();
   }
 
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const currentTabMenu = event.target.closest("details.tab-menu");
+    const currentTaskMenu = event.target.closest(".task-row-menu");
+    document.querySelectorAll("details.tab-menu[open]").forEach((menu) => {
+      if (menu !== currentTabMenu) menu.open = false;
+    });
+    document.querySelectorAll(".task-row-menu[open]").forEach((menu) => {
+      if (menu !== currentTaskMenu) menu.open = false;
+    });
+  });
+
   return {
     STATUSES, GL_CATEGORIES, BUDGET_ITEM_CATEGORIES, BUDGET_ITEM_TYPES, $, fmt, today, addDays, weekStart, monthStart, monthEnd, shiftMonth,
     nextTaskId, assignNumericTaskIds, updatePagination,

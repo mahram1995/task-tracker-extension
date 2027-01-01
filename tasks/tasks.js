@@ -185,13 +185,6 @@ $("tasks-table").addEventListener("click", async (event) => {
     }
   }
 });
-document.addEventListener("click", (event) => {
-  const currentMenu = event.target.closest(".task-row-menu");
-  document.querySelectorAll(".task-row-menu[open]").forEach((menu) => {
-    if (menu !== currentMenu) menu.open = false;
-  });
-});
-
 $("task-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const data = {
