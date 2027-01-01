@@ -33,6 +33,35 @@
 #multiple-budget-transaction-form input[readonly], #multiple-budget-transaction-form :disabled {
   background: var(--bg); color: var(--muted);
 }
+.multiple-budget-transaction-item-picker { position: relative; }
+.multiple-budget-transaction-item-trigger {
+  width: 100%; height: 36px; overflow: hidden; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit;
+  justify-content: flex-start; text-align: left; text-overflow: ellipsis; white-space: nowrap;
+}
+.multiple-budget-transaction-item-popup {
+  position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; left: 0;
+  display: grid; gap: 6px; padding: 8px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+.multiple-budget-transaction-item-popup input {
+  width: 100%; height: 32px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.multiple-budget-transaction-item-results { display: grid; max-height: 220px; overflow-y: auto; }
+.multiple-budget-transaction-item-option {
+  width: 100%; height: auto; justify-content: flex-start; padding: 8px;
+  border: 0; border-radius: 4px; background: transparent;
+  color: var(--ink); font: inherit; text-align: left;
+}
+.multiple-budget-transaction-item-option:hover,
+.multiple-budget-transaction-item-option:focus {
+  background: var(--accent-soft); color: var(--ink);
+}
+.multiple-budget-transaction-item-empty { margin: 0; padding: 8px; color: var(--muted); font-weight: 400; }
 #multiple-budget-transaction-form .actions {
   grid-column: 1 / -1; display: flex; justify-content: flex-end;
 }
@@ -60,6 +89,7 @@
 .multiple-budget-transaction-editor input[readonly] { background: var(--bg); color: var(--muted); }
 .multiple-budget-transaction-editor td:nth-child(5) input { min-width: 150px; }
 .multiple-budget-transaction-editor td:nth-child(7) select { min-width: 170px; }
+.multiple-budget-transaction-editor td:nth-child(7) input { min-width: 210px; }
 .multiple-budget-transaction-empty { margin: 18px 0; color: var(--muted); text-align: center; }
 .multiple-budget-transaction-row-error { color: var(--danger); }
 .multiple-budget-transaction-row-success { color: var(--accent); }

@@ -8,11 +8,17 @@ const {
 const form = $("multiple-budget-transaction-form");
 const monthSelect = $("multiple-budget-transaction-month");
 const itemSelect = $("multiple-budget-transaction-item");
+const itemPicker = $("multiple-budget-transaction-item-picker");
+const itemTrigger = $("multiple-budget-transaction-item-trigger");
+const itemPopup = $("multiple-budget-transaction-item-popup");
+const itemSearch = $("multiple-budget-transaction-item-search");
+const itemResults = $("multiple-budget-transaction-item-results");
 const categoryInput = $("multiple-budget-transaction-category");
 const dateInput = $("multiple-budget-transaction-date");
 const descriptionInput = $("multiple-budget-transaction-description");
 const amountInput = $("multiple-budget-transaction-amount");
 const glSelect = $("multiple-budget-transaction-gl");
+const glOptionsList = $("multiple-budget-transaction-gl-options");
 const addButton = $("multiple-budget-transaction-add");
 const saveButton = $("multiple-budget-transaction-save");
 const importFile = $("multiple-budget-transaction-file");
@@ -283,7 +289,37 @@ function updateItemOptions() {
       `<option value="${esc(declaration.budgetId)}">${esc(declaration.budgetId)} — ${esc(declaration.itemCode)} — ${esc(declaration.itemName)}</option>`
     ).join("");
   itemSelect.value = "";
+  itemTrigger.textContent = matches.length
+    ? "Select a declared budget item"
+    : "No declarations for this month";
+  itemTrigger.disabled = saving || !matches.length;
+  itemSearch.value = "";
+  renderItemResults();
   updateGLOptions();
+}
+
+function renderItemResults() {
+  const query = itemSearch.value.trim().toLocaleLowerCase();
+  const matches = declarations
+    .filter((declaration) => declaration.budgetMonth === monthSelect.value)
+    .filter((declaration) => {
+      const text = `${declaration.budgetId} ${declaration.itemCode} ${declaration.itemName}`.toLocaleLowerCase();
+      return !query || text.includes(query);
+    });
+  itemResults.innerHTML = matches.length
+    ? matches.map((declaration) => `<button type="button"
+      class="multiple-budget-transaction-item-option" role="option"
+      aria-selected="${String(declaration.budgetId) === itemSelect.value}"
+      data-budget-id="${esc(declaration.budgetId)}">
+      ${esc(declaration.budgetId)} — ${esc(declaration.itemCode)} — ${esc(declaration.itemName)}
+    </button>`).join("")
+    : '<p class="multiple-budget-transaction-item-empty" role="option" aria-disabled="true">No matching budget items.</p>';
+}
+
+function closeItemPicker(returnFocus = false) {
+  itemPopup.hidden = true;
+  itemTrigger.setAttribute("aria-expanded", "false");
+  if (returnFocus) itemTrigger.focus();
 }
 
 function updateGLOptions() {
@@ -292,12 +328,18 @@ function updateGLOptions() {
   const sorted = [...accounts].sort((first, second) =>
     first.accountNumber - second.accountNumber ||
     first.accountName.localeCompare(second.accountName));
-  glSelect.innerHTML = `<option value="">${sorted.length ? "Select a GL account" : "No GL accounts available"}</option>` +
-    sorted.map((account) =>
-      `<option value="${esc(account.accountNumber)}">${esc(account.accountNumber)} — ${esc(account.accountName)}</option>`
-    ).join("");
+  glOptionsList.innerHTML = sorted.map((account) =>
+    `<option value="${esc(account.accountNumber)} — ${esc(account.accountName)}"></option>`
+  ).join("");
+  glSelect.value = "";
   categoryInput.value = declaration ? declaration.category : "";
   glSelect.disabled = saving || !declaration || !sorted.length;
+  glSelect.placeholder = sorted.length ? "Type GL number or account name" : "No GL accounts available";
+}
+
+function glNumberFromValue(value) {
+  const match = /^(\d+)/.exec(String(value ?? "").trim());
+  return match ? match[1] : "";
 }
 
 function formatAmount(value) {
@@ -355,10 +397,15 @@ function glOptions(transaction) {
   const sorted = [...accounts].sort((first, second) =>
     first.accountNumber - second.accountNumber ||
     first.accountName.localeCompare(second.accountName));
-  return `<option value="">${sorted.length ? "Select a GL account" : "No GL accounts available"}</option>` +
-    sorted.map((account) =>
-      `<option value="${esc(account.accountNumber)}"${String(account.accountNumber) === String(transaction.glNumber) ? " selected" : ""}>${esc(account.accountNumber)} — ${esc(account.accountName)}</option>`
-    ).join("");
+  const selected = sorted.find((account) =>
+    String(account.accountNumber) === String(transaction.glNumber));
+  const listId = `multiple-budget-transaction-row-gl-${transaction.id}`;
+  return `<input type="text" list="${listId}" data-row-gl="${esc(transaction.id)}"
+      value="${esc(selected ? `${selected.accountNumber} — ${selected.accountName}` : "")}"
+      placeholder="${sorted.length ? "Type GL number or account name" : "No GL accounts available"}"
+      autocomplete="off"><datalist id="${listId}">${sorted.map((account) =>
+    `<option value="${esc(account.accountNumber)} — ${esc(account.accountName)}"></option>`
+  ).join("")}</datalist>`;
 }
 
 function renderEditor(transaction) {
@@ -369,7 +416,7 @@ function renderEditor(transaction) {
     <td><input type="text" data-row-category="${esc(transaction.id)}" value="${esc(transaction.category)}" readonly></td>
     <td><input type="text" data-row-description="${esc(transaction.id)}" value="${esc(transaction.description)}" maxlength="500" required></td>
     <td><input type="number" data-row-amount="${esc(transaction.id)}" value="${esc(transaction.amount)}" min="0.01" step="any" required></td>
-    <td><select data-row-gl="${esc(transaction.id)}">${glOptions(transaction)}</select></td>
+    <td>${glOptions(transaction)}</td>
     <td><span class="multiple-budget-transaction-row-error">Editing</span></td>
     <td><div class="multiple-budget-transaction-row-actions">
       <button type="button" class="primary" data-save-queued="${esc(transaction.id)}">Update</button>
@@ -405,6 +452,8 @@ function renderQueuedTransactions() {
   addButton.disabled = saving;
   monthSelect.disabled = saving;
   itemSelect.disabled = saving;
+  itemTrigger.disabled = saving || !declarations.some((declaration) =>
+    declaration.budgetMonth === monthSelect.value);
   dateInput.disabled = saving;
   descriptionInput.disabled = saving;
   amountInput.disabled = saving;
@@ -417,6 +466,7 @@ function allRowsReady() {
 
 function resetEntryFields() {
   itemSelect.value = "";
+  itemTrigger.textContent = "Select a declared budget item";
   categoryInput.value = "";
   descriptionInput.value = "";
   amountInput.value = "";
@@ -425,6 +475,38 @@ function resetEntryFields() {
 
 monthSelect.addEventListener("change", updateItemOptions);
 itemSelect.addEventListener("change", updateGLOptions);
+itemTrigger.addEventListener("click", () => {
+  if (itemTrigger.disabled) return;
+  itemPopup.hidden = false;
+  itemTrigger.setAttribute("aria-expanded", "true");
+  itemSearch.value = "";
+  renderItemResults();
+  itemSearch.focus();
+});
+itemSearch.addEventListener("input", renderItemResults);
+itemSearch.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeItemPicker(true);
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    itemResults.querySelector(".multiple-budget-transaction-item-option")?.focus();
+  }
+});
+itemResults.addEventListener("click", (event) => {
+  const option = event.target.closest("button[data-budget-id]");
+  if (!option) return;
+  itemSelect.value = option.dataset.budgetId;
+  const declaration = selectedDeclaration();
+  itemTrigger.textContent = declaration
+    ? `${declaration.budgetId} — ${declaration.itemCode} — ${declaration.itemName}`
+    : "Select a declared budget item";
+  closeItemPicker(true);
+  updateGLOptions();
+});
+document.addEventListener("click", (event) => {
+  if (!itemPicker.contains(event.target)) closeItemPicker();
+});
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (saving || !form.reportValidity()) return;
@@ -433,7 +515,8 @@ form.addEventListener("submit", (event) => {
     setStatus(formStatus, "Select a declared budget item.", "error");
     return;
   }
-  if (!glSelect.value) {
+  const glNumber = glNumberFromValue(glSelect.value);
+  if (!glNumber) {
     setStatus(formStatus, "Select a GL account.", "error");
     return;
   }
@@ -446,7 +529,7 @@ form.addEventListener("submit", (event) => {
     txnDate: dateInput.value,
     description: descriptionInput.value.trim(),
     amount: amountInput.value,
-    glNumber: glSelect.value,
+    glNumber,
     status: "Ready",
     statusKind: "",
     validDeclaration: true,
@@ -483,7 +566,7 @@ tbody.addEventListener("click", (event) => {
     const date = row.querySelector("[data-row-date]").value;
     const description = row.querySelector("[data-row-description]").value.trim();
     const amount = row.querySelector("[data-row-amount]").value;
-    const glNumber = row.querySelector("[data-row-gl]").value;
+    const glNumber = glNumberFromValue(row.querySelector("[data-row-gl]").value);
     if (!transaction || !declaration) {
       setStatus(pageStatus, "Select a valid budget declaration for the selected month.", "error");
       return;

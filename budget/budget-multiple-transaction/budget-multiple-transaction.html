@@ -22,7 +22,18 @@
         <select id="multiple-budget-transaction-month" required></select>
       </label>
       <label for="multiple-budget-transaction-item">Budget item declaration
-        <select id="multiple-budget-transaction-item" required></select>
+        <div id="multiple-budget-transaction-item-picker" class="multiple-budget-transaction-item-picker">
+          <button id="multiple-budget-transaction-item-trigger" class="multiple-budget-transaction-item-trigger"
+            type="button" aria-haspopup="listbox" aria-expanded="false"
+            aria-controls="multiple-budget-transaction-item-results">Select a declared budget item</button>
+          <div id="multiple-budget-transaction-item-popup" class="multiple-budget-transaction-item-popup" hidden>
+            <input id="multiple-budget-transaction-item-search" type="search"
+              placeholder="Search budget items by name" aria-label="Search budget items by name" autocomplete="off">
+            <div id="multiple-budget-transaction-item-results" class="multiple-budget-transaction-item-results"
+              role="listbox" aria-label="Declared budget items"></div>
+          </div>
+          <select id="multiple-budget-transaction-item" aria-hidden="true" tabindex="-1" required hidden></select>
+        </div>
       </label>
       <label for="multiple-budget-transaction-category">Category
         <input id="multiple-budget-transaction-category" type="text" readonly>
@@ -37,7 +48,9 @@
         <input id="multiple-budget-transaction-amount" type="number" min="0.01" step="any" required>
       </label>
       <label for="multiple-budget-transaction-gl">GL account
-        <select id="multiple-budget-transaction-gl" required></select>
+        <input id="multiple-budget-transaction-gl" list="multiple-budget-transaction-gl-options"
+          placeholder="Type GL number or account name" autocomplete="off" required>
+        <datalist id="multiple-budget-transaction-gl-options"></datalist>
       </label>
       <p id="multiple-budget-transaction-form-status" class="multiple-budget-transaction-status" role="status" aria-live="polite" hidden></p>
       <div class="actions">
