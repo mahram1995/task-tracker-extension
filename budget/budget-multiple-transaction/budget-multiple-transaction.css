@@ -5,6 +5,18 @@
 }
 .multiple-budget-transaction-heading .report-head { margin: 0; }
 .multiple-budget-transaction-heading .report-head p { margin: 2px 0 0; color: var(--muted); }
+.multiple-budget-transaction-import-panel { margin-bottom: 14px; }
+.multiple-budget-transaction-import-panel h3 { margin-top: 0; }
+.multiple-budget-transaction-import-panel p { margin: 4px 0; color: var(--muted); }
+.multiple-budget-transaction-import-panel label {
+  display: grid; gap: 5px; margin-top: 10px;
+  font-size: 13px; font-weight: 600;
+}
+.multiple-budget-transaction-import-panel input {
+  max-width: 420px; padding: 7px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink);
+}
 .multiple-budget-transaction-form-panel { margin-bottom: 14px; }
 .multiple-budget-transaction-form-panel h3 { margin-top: 0; }
 #multiple-budget-transaction-form {

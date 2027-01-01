@@ -36,6 +36,7 @@ const cancelButton = $("budget-transaction-cancel");
 const formStatus = $("budget-transaction-form-status");
 const pageStatus = $("budget-transaction-page-status");
 const refreshButton = $("budget-transaction-refresh");
+const deleteSelectedButton = $("budget-transaction-delete-selected");
 const tbody = $("budget-transactions-table").querySelector("tbody");
 let declarations = [];
 let transactions = [];
@@ -45,6 +46,7 @@ let editingTransaction = null;
 let loading = false;
 let saving = false;
 let refreshing = false;
+const selectedTransactionIds = new Set();
 
 function monthValue(date = new Date()) {
   return `${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
@@ -73,6 +75,32 @@ function formatDate(value) {
 
 function categoryKey(value) {
   return String(value || "").toLowerCase().replace(/[^a-z]/g, "");
+}
+
+function transactionSignature(transaction) {
+  const fields = [
+    "budgetMonth", "itemCode", "txnDate", "description", "amount",
+    "category", "creditGl", "debitGl", "budgetId", "year", "month",
+  ];
+  return JSON.stringify(fields.map((field) => {
+    if (field === "txnDate") return String(transaction[field] ?? "").slice(0, 10);
+    if (field === "amount") return Number(transaction[field]);
+    if (["itemCode", "creditGl", "debitGl", "budgetId", "year", "month"].includes(field)) {
+      return Number(transaction[field]);
+    }
+    return String(transaction[field] ?? "").trim();
+  }));
+}
+
+function transactionCoreSignature(transaction) {
+  return JSON.stringify([
+    String(transaction.budgetMonth ?? "").trim(),
+    Number(transaction.itemCode),
+    String(transaction.txnDate ?? "").slice(0, 10),
+    String(transaction.description ?? "").trim(),
+    Number(transaction.amount),
+    Number(transaction.budgetId),
+  ]);
 }
 
 function selectedDeclaration() {
@@ -209,6 +237,11 @@ function updateActions() {
   $("budget-transaction-new").disabled = saving;
   refreshButton.disabled = saving || loading;
   refreshButton.textContent = refreshing ? "Refreshing..." : "Refresh";
+  deleteSelectedButton.disabled = saving || selectedTransactionIds.size === 0;
+  deleteSelectedButton.hidden = selectedTransactionIds.size === 0;
+  deleteSelectedButton.textContent = selectedTransactionIds.size
+    ? `Delete selected (${selectedTransactionIds.size})`
+    : "Delete selected";
   formMonth.disabled = saving;
   itemSearch.disabled = saving;
   dateInput.disabled = saving;
@@ -251,8 +284,14 @@ function filteredTransactions() {
 }
 
 function renderTransactions() {
+  selectedTransactionIds.forEach((id) => {
+    if (!transactions.some((transaction) => String(transaction.transactionId) === id)) {
+      selectedTransactionIds.delete(id);
+    }
+  });
   const visible = filteredTransactions();
   tbody.innerHTML = visible.map((transaction) => `<tr>
+    <td><input type="checkbox" data-select-transaction="${esc(transaction.transactionId)}"${selectedTransactionIds.has(String(transaction.transactionId)) ? " checked" : ""}${saving ? " disabled" : ""} aria-label="Select transaction ${esc(transaction.description)}"></td>
     <td>${esc(formatDate(transaction.txnDate))}</td>
     <td>${esc(transaction.description)}</td>
     <td>${esc(transaction.itemName)}</td>
@@ -274,6 +313,12 @@ function renderTransactions() {
     : transactions.length
       ? "No budget transactions for this month."
       : "No budget transactions have been recorded.";
+  const selectAll = $("budget-transaction-select-all");
+  const visibleSelectedCount = visible.filter((transaction) =>
+    selectedTransactionIds.has(String(transaction.transactionId))).length;
+  selectAll.checked = visible.length > 0 && visibleSelectedCount === visible.length;
+  selectAll.indeterminate = visibleSelectedCount > 0 && visibleSelectedCount < visible.length;
+  selectAll.disabled = saving || visible.length === 0;
   updateActions();
 }
 
@@ -456,6 +501,26 @@ $("budget-transactions-table").addEventListener("click", (event) => {
   else if (remove && !remove.disabled) void removeTransaction(remove);
 });
 
+$("budget-transactions-table").addEventListener("change", (event) => {
+  const rowCheckbox = event.target.closest("input[data-select-transaction]");
+  if (rowCheckbox) {
+    const id = rowCheckbox.dataset.selectTransaction;
+    if (rowCheckbox.checked) selectedTransactionIds.add(id);
+    else selectedTransactionIds.delete(id);
+    renderTransactions();
+    return;
+  }
+  if (event.target.id === "budget-transaction-select-all") {
+    const visible = filteredTransactions();
+    visible.forEach((transaction) => {
+      const id = String(transaction.transactionId);
+      if (event.target.checked) selectedTransactionIds.add(id);
+      else selectedTransactionIds.delete(id);
+    });
+    renderTransactions();
+  }
+});
+
 async function removeTransaction(button) {
   const transaction = transactions.find((item) =>
     String(item.transactionId) === String(button.dataset.deleteTransaction));
@@ -466,13 +531,7 @@ async function removeTransaction(button) {
   renderTransactions();
   setStatus(pageStatus, "");
   try {
-    const result = await deleteBudgetTransaction({
-      transactionId: transaction.transactionId,
-      expectedTransaction: transaction,
-    });
-    transactions = getBudgetTransactions();
-    declarations = getBudgetDeclarations();
-    renderTransactions();
+    const result = await deleteOneTransaction(transaction);
     if (result.error) {
       setStatus(pageStatus, `Deleted locally; Google Sheets sync is pending: ${result.error.message}`, "error");
     } else if (result.synced) {
@@ -487,6 +546,90 @@ async function removeTransaction(button) {
     renderTransactions();
   }
 }
+
+async function deleteOneTransaction(transaction) {
+  const currentTransactions = getBudgetTransactions();
+  const signature = transactionSignature(transaction);
+  const matches = currentTransactions.filter((item) =>
+    transactionSignature(item) === signature);
+  let currentTransaction = matches.length === 1 ? matches[0] : null;
+  if (!currentTransaction && matches.length === 0) {
+    const coreSignature = transactionCoreSignature(transaction);
+    const coreMatches = currentTransactions.filter((item) =>
+      transactionCoreSignature(item) === coreSignature);
+    if (coreMatches.length === 1) currentTransaction = coreMatches[0];
+    else if (coreMatches.length > 1) {
+      throw new Error(`Budget transaction ${transaction.transactionId} matches multiple current rows. It could not be deleted safely.`);
+    }
+  }
+  if (!currentTransaction && matches.length > 1) {
+    const exactIdTransaction = currentTransactions.find((item) =>
+      String(item.transactionId) === String(transaction.transactionId));
+    if (exactIdTransaction && transactionSignature(exactIdTransaction) === signature) {
+      currentTransaction = exactIdTransaction;
+    }
+  }
+  if (!currentTransaction && matches.length === 0) {
+    const exactIdTransaction = currentTransactions.find((item) =>
+      String(item.transactionId) === String(transaction.transactionId));
+    if (exactIdTransaction && transactionSignature(exactIdTransaction) === signature) {
+      currentTransaction = exactIdTransaction;
+    }
+  }
+  if (!currentTransaction) {
+    throw new Error(matches.length > 1
+      ? `Budget transaction ${transaction.transactionId} matches multiple current rows. It could not be deleted safely.`
+      : `Budget transaction ${transaction.transactionId} could not be found. It may already be deleted.`);
+  }
+  const result = await deleteBudgetTransaction({
+    transactionId: currentTransaction.transactionId,
+    expectedTransaction: currentTransaction,
+  });
+  transactions = getBudgetTransactions();
+  declarations = getBudgetDeclarations();
+  selectedTransactionIds.delete(String(transaction.transactionId));
+  selectedTransactionIds.delete(String(currentTransaction.transactionId));
+  renderTransactions();
+  return result;
+}
+
+deleteSelectedButton.addEventListener("click", async () => {
+  if (saving || selectedTransactionIds.size === 0) return;
+  const selectedTransactions = transactions
+    .filter((transaction) => selectedTransactionIds.has(String(transaction.transactionId)))
+    .sort((first, second) =>
+      String(second.txnDate).localeCompare(String(first.txnDate)) ||
+      String(second.transactionId).localeCompare(String(first.transactionId)))
+    .reverse();
+  if (!selectedTransactions.length) return;
+  if (!window.confirm(`Delete ${selectedTransactions.length} selected budget transaction(s)? Their actual costs will be reduced.`)) return;
+  saving = true;
+  updateActions();
+  renderTransactions();
+  setStatus(pageStatus, "Deleting selected transactions one by one...");
+  let deletedCount = 0;
+  let pendingSyncCount = 0;
+  let failedCount = 0;
+  let firstError = "";
+  for (const transaction of selectedTransactions) {
+    try {
+      const result = await deleteOneTransaction(transaction);
+      deletedCount++;
+      if (result.error) pendingSyncCount++;
+    } catch (error) {
+      failedCount++;
+      if (!firstError) firstError = error instanceof Error ? error.message : String(error);
+      console.error(`Could not delete budget transaction ${transaction.transactionId}:`, error);
+    }
+  }
+  saving = false;
+  renderTransactions();
+  const parts = [`${deletedCount} transaction(s) deleted.`];
+  if (pendingSyncCount) parts.push(`${pendingSyncCount} deleted locally with Google Sheets sync pending.`);
+  if (failedCount) parts.push(`${failedCount} transaction(s) could not be deleted.`);
+  if (firstError) parts.push(`First error: ${firstError}`);
+  setStatus(pageStatus, parts.join(" "), failedCount || pendingSyncCount ? "error" : "success");
+});
 
 function closeTransactionDialog() {
   if (saving) return;

@@ -15,6 +15,7 @@ const amountInput = $("multiple-budget-transaction-amount");
 const glSelect = $("multiple-budget-transaction-gl");
 const addButton = $("multiple-budget-transaction-add");
 const saveButton = $("multiple-budget-transaction-save");
+const importFile = $("multiple-budget-transaction-file");
 const formStatus = $("multiple-budget-transaction-form-status");
 const pageStatus = $("multiple-budget-transaction-page-status");
 const tbody = $("multiple-budget-transaction-table").querySelector("tbody");
@@ -56,6 +57,222 @@ function setMonthOptions(selectedValue) {
 function selectedDeclaration() {
   return declarations.find((declaration) =>
     String(declaration.budgetId) === itemSelect.value) || null;
+}
+
+function normalizeHeader(value) {
+  return String(value ?? "").trim().toLocaleLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (quoted) {
+      if (character === '"' && text[index + 1] === '"') {
+        field += '"';
+        index++;
+      } else if (character === '"') quoted = false;
+      else field += character;
+    } else if (character === '"') quoted = true;
+    else if (character === ",") {
+      row.push(field);
+      field = "";
+    } else if (character === "\n") {
+      row.push(field.replace(/\r$/, ""));
+      rows.push(row);
+      row = [];
+      field = "";
+    } else field += character;
+  }
+  row.push(field.replace(/\r$/, ""));
+  rows.push(row);
+  return rows;
+}
+
+function parseXml(text) {
+  const documentNode = new DOMParser().parseFromString(text, "application/xml");
+  if (documentNode.querySelector("parsererror")) throw new Error("The Excel file contains invalid XML.");
+  return documentNode;
+}
+
+function normalizeZipPath(path) {
+  const parts = [];
+  path.replace(/^\/+/, "").split("/").forEach((part) => {
+    if (!part || part === ".") return;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  });
+  return parts.join("/");
+}
+
+function resolveXlsxTarget(target) {
+  return target.startsWith("/") ? normalizeZipPath(target) : normalizeZipPath(`xl/${target}`);
+}
+
+function parseColumnNumber(reference) {
+  const match = /^([A-Z]+)\d+$/i.exec(String(reference || ""));
+  if (!match) return null;
+  let number = 0;
+  for (const character of match[1].toUpperCase()) {
+    number = number * 26 + character.charCodeAt(0) - 64;
+  }
+  return number;
+}
+
+function parseWorksheetRows(sheetXml, sharedStrings) {
+  const sheet = parseXml(sheetXml);
+  const rows = [];
+  for (const rowElement of sheet.getElementsByTagName("row")) {
+    const row = [];
+    let sequentialColumn = 1;
+    for (const cell of rowElement.getElementsByTagName("c")) {
+      const column = parseColumnNumber(cell.getAttribute("r")) || sequentialColumn;
+      const type = cell.getAttribute("t");
+      const valueElement = cell.getElementsByTagName("v")[0];
+      let value = valueElement ? valueElement.textContent : "";
+      if (type === "s") value = sharedStrings[Number(value)] || "";
+      else if (type === "inlineStr") value = cell.textContent;
+      else if (type === "b") value = value === "1" ? "TRUE" : "FALSE";
+      row[column - 1] = value;
+      sequentialColumn = column + 1;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+function parseXlsx(arrayBuffer) {
+  const fflate = globalThis.fflate;
+  if (!fflate || !fflate.unzipSync || !fflate.strFromU8) {
+    throw new Error("The Excel reader is unavailable. Reload the tracker and try again.");
+  }
+  const entries = fflate.unzipSync(new Uint8Array(arrayBuffer));
+  const text = (path) => {
+    if (!entries[path]) throw new Error(`The Excel file is missing ${path}.`);
+    return fflate.strFromU8(entries[path]);
+  };
+  const workbook = parseXml(text("xl/workbook.xml"));
+  const firstSheet = workbook.getElementsByTagName("sheet")[0];
+  if (!firstSheet) throw new Error("The Excel workbook has no worksheets.");
+  const relationshipId = firstSheet.getAttribute("r:id");
+  const relationships = parseXml(text("xl/_rels/workbook.xml.rels"));
+  let target = "";
+  for (const relationship of relationships.getElementsByTagName("Relationship")) {
+    if (relationship.getAttribute("Id") === relationshipId) {
+      target = relationship.getAttribute("Target") || "";
+      break;
+    }
+  }
+  if (!target) throw new Error("The first Excel worksheet could not be found.");
+  let sharedStrings = [];
+  if (entries["xl/sharedStrings.xml"]) {
+    const shared = parseXml(text("xl/sharedStrings.xml"));
+    sharedStrings = [...shared.getElementsByTagName("si")].map((item) => item.textContent);
+  }
+  return parseWorksheetRows(text(resolveXlsxTarget(target)), sharedStrings);
+}
+
+function parseExcelDateSerial(value) {
+  const serial = Number(value);
+  if (!Number.isFinite(serial)) return "";
+  const date = new Date((serial - 25569) * 86400000);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+}
+
+function normalizeBudgetMonth(value) {
+  const text = String(value ?? "").trim();
+  let match = /^(\d{1,2})[-/](\d{4})$/.exec(text);
+  if (match && Number(match[1]) >= 1 && Number(match[1]) <= 12) {
+    return `${String(Number(match[1])).padStart(2, "0")}-${match[2]}`;
+  }
+  match = /^(\d{4})[-/](\d{1,2})$/.exec(text);
+  if (match && Number(match[2]) >= 1 && Number(match[2]) <= 12) {
+    return `${String(Number(match[2])).padStart(2, "0")}-${match[1]}`;
+  }
+  if (/^\d+(?:\.\d+)?$/.test(text)) {
+    const date = parseExcelDateSerial(text);
+    if (date) return `${date.slice(5, 7)}-${date.slice(0, 4)}`;
+  }
+  return "";
+}
+
+function normalizeTransactionDate(value) {
+  const text = String(value ?? "").trim();
+  if (/^\d+(?:\.\d+)?$/.test(text)) {
+    const serialDate = parseExcelDateSerial(text);
+    if (serialDate) return serialDate;
+  }
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+  if (match) {
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    if (!Number.isNaN(date.getTime()) && date.getUTCFullYear() === Number(match[1]) &&
+        date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3])) {
+      return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+    }
+  }
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+}
+
+function importRows(rows) {
+  if (!rows.length) throw new Error("The Excel file has no rows.");
+  const headers = rows[0].map(normalizeHeader);
+  const findHeader = (...names) => {
+    const indexes = names.map((name) => headers.indexOf(normalizeHeader(name)));
+    return indexes.find((index) => index >= 0) ?? -1;
+  };
+  const budgetMonthIndex = findHeader("BudgetMonth");
+  const transactionDateIndex = findHeader("transactionDate");
+  const itemCodeIndex = findHeader("itemCode");
+  const categoryIndex = findHeader("Category");
+  const descriptionIndex = findHeader("Description");
+  const amountIndex = findHeader("Amunt", "Amount");
+  const required = [
+    ["BudgetMonth", budgetMonthIndex], ["transactionDate", transactionDateIndex],
+    ["itemCode", itemCodeIndex], ["Category", categoryIndex],
+    ["Description", descriptionIndex], ["Amunt", amountIndex],
+  ].filter(([, index]) => index < 0).map(([name]) => name);
+  if (required.length) throw new Error(`The Excel file is missing columns: ${required.join(", ")}.`);
+  const imported = [];
+  rows.slice(1).forEach((row, index) => {
+    if (!row.some((value) => String(value ?? "").trim())) return;
+    const budgetMonth = normalizeBudgetMonth(row[budgetMonthIndex]);
+    const txnDate = normalizeTransactionDate(row[transactionDateIndex]);
+    const itemCode = Number(row[itemCodeIndex]);
+    const importedCategory = String(row[categoryIndex] ?? "").trim();
+    const description = String(row[descriptionIndex] ?? "").trim();
+    const amount = Number(row[amountIndex]);
+    const declaration = declarations.find((item) =>
+      item.budgetMonth === budgetMonth && item.itemCode === itemCode);
+    const category = declaration ? declaration.category : importedCategory;
+    const categoryMismatch = declaration && importedCategory &&
+      normalizeHeader(importedCategory) !== normalizeHeader(declaration.category);
+    const validDeclaration = Boolean(declaration);
+    let status = validDeclaration ? "GL account required" : "No declaration for month/item code";
+    if (!budgetMonth || !txnDate || !Number.isSafeInteger(itemCode) || !description ||
+        !Number.isFinite(amount) || amount <= 0) status = "Invalid Excel row";
+    else if (categoryMismatch) status = `GL account required; Excel category differs (${importedCategory})`;
+    imported.push({
+      id: `${Date.now()}-${index}-${Math.random()}`,
+      budgetMonth,
+      budgetId: declaration ? declaration.budgetId : "",
+      itemCode,
+      itemName: declaration ? declaration.itemName : `Item code ${String(row[itemCodeIndex] ?? "").trim() || "(invalid)"}`,
+      category,
+      importedCategory,
+      txnDate,
+      description,
+      amount: Number.isFinite(amount) && amount > 0 ? amount : "",
+      glNumber: "",
+      status,
+      statusKind: "error",
+      validDeclaration,
+    });
+  });
+  return imported;
 }
 
 function updateItemOptions() {
@@ -112,7 +329,12 @@ function monthOptions(selectedMonth) {
       const [secondMonth, secondYear] = second.split("-").map(Number);
       return firstYear - secondYear || firstMonth - secondMonth;
     });
-  return months.map((month) =>
+  const selectedOption = selectedMonth === ""
+    ? '<option value="" selected>Select month</option>'
+    : selectedMonth && !/^\d{2}-\d{4}$/.test(selectedMonth)
+      ? `<option value="${esc(selectedMonth)}" selected>Invalid: ${esc(selectedMonth)}</option>`
+      : "";
+  return selectedOption + months.map((month) =>
     `<option value="${esc(month)}"${month === selectedMonth ? " selected" : ""}>${esc(month)}</option>`
   ).join("");
 }
@@ -177,7 +399,7 @@ function renderQueuedTransactions() {
     </tr>`;
   }).join("");
   emptyMessage.hidden = queuedTransactions.length > 0;
-  saveButton.disabled = saving || queuedTransactions.length === 0;
+  saveButton.disabled = saving || !allRowsReady();
   saveButton.textContent = saving ? "Saving transactions..." : "Save all transactions";
   form.setAttribute("aria-busy", String(saving));
   addButton.disabled = saving;
@@ -186,6 +408,11 @@ function renderQueuedTransactions() {
   dateInput.disabled = saving;
   descriptionInput.disabled = saving;
   amountInput.disabled = saving;
+}
+
+function allRowsReady() {
+  return queuedTransactions.length > 0 && queuedTransactions.every((transaction) =>
+    transaction.validDeclaration === true && Boolean(transaction.glNumber));
 }
 
 function resetEntryFields() {
@@ -222,6 +449,7 @@ form.addEventListener("submit", (event) => {
     glNumber: glSelect.value,
     status: "Ready",
     statusKind: "",
+    validDeclaration: true,
   });
   setStatus(formStatus, "Transaction added to the temporary list.");
   resetEntryFields();
@@ -275,6 +503,7 @@ tbody.addEventListener("click", (event) => {
       glNumber,
       status: "Ready",
       statusKind: "",
+      validDeclaration: true,
     });
     editingQueuedId = null;
     setStatus(pageStatus, "Temporary transaction row updated.");
@@ -306,11 +535,12 @@ tbody.addEventListener("change", (event) => {
   }
   transaction.status = "Ready";
   transaction.statusKind = "";
+  transaction.validDeclaration = false;
   renderQueuedTransactions();
 });
 
 saveButton.addEventListener("click", async () => {
-  if (saving || !queuedTransactions.length) return;
+  if (saving || !allRowsReady()) return;
   saving = true;
   setStatus(pageStatus, "Saving transactions one by one...");
   renderQueuedTransactions();
@@ -333,6 +563,7 @@ saveButton.addEventListener("click", async () => {
         amount: transaction.amount,
         glNumber: transaction.glNumber,
       });
+
       savedCount++;
       if (result.error) {
         pendingSyncCount++;
@@ -359,6 +590,36 @@ saveButton.addEventListener("click", async () => {
   if (pendingSyncCount) parts.push(`${pendingSyncCount} saved locally with sync pending.`);
   if (failedCount) parts.push(`${failedCount} transaction(s) failed and remain in the list.`);
   setStatus(pageStatus, parts.join(" "), failedCount ? "error" : "success");
+});
+
+importFile.addEventListener("change", async () => {
+  const file = importFile.files && importFile.files[0];
+  if (!file) return;
+  const extension = file.name.split(".").pop().toLocaleLowerCase();
+  setStatus(pageStatus, "Importing Excel transactions...");
+  try {
+    let rows;
+    if (extension === "xlsx") rows = parseXlsx(await file.arrayBuffer());
+    else if (extension === "csv") rows = parseCsv(await file.text());
+    else if (extension === "xls") {
+      throw new Error("Old binary .xls files are not supported. Save the file as .xlsx and try again.");
+    } else throw new Error("Choose a .xlsx or .csv Excel file.");
+    const imported = importRows(rows);
+    if (!imported.length) throw new Error("The Excel file has no transaction rows.");
+    queuedTransactions.push(...imported);
+    editingQueuedId = null;
+    renderQueuedTransactions();
+    const invalidCount = imported.filter((transaction) =>
+      transaction.validDeclaration !== true || transaction.status === "Invalid Excel row").length;
+    setStatus(pageStatus,
+      `${imported.length} transaction(s) imported.${invalidCount ? ` ${invalidCount} row(s) require editing.` : " Edit each row to select a GL account."}`,
+      invalidCount ? "error" : "success");
+  } catch (error) {
+    console.error("Could not import budget transactions:", error);
+    setStatus(pageStatus, error.message, "error");
+  } finally {
+    importFile.value = "";
+  }
 });
 
 $("multiple-budget-transaction-back").addEventListener("click", () =>

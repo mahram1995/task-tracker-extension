@@ -6,6 +6,15 @@
     </div>
     <button id="multiple-budget-transaction-back" class="primary" type="button">Back</button>
   </div>
+  <section class="panel multiple-budget-transaction-import-panel" aria-labelledby="multiple-budget-transaction-import-title">
+    <h3 id="multiple-budget-transaction-import-title">Import full month from Excel</h3>
+    <p>Excel columns: BudgetMonth, transactionDate, itemCode, Category, Description, Amunt</p>
+    <p>BudgetMonth format: <strong>12-2026</strong>. Transaction date can be an Excel date or YYYY-MM-DD.</p>
+    <p><a class="button-link" href="budget-multiple-transaction-template.xlsx" download>Download Excel template with sample data</a></p>
+    <label for="multiple-budget-transaction-file">Choose .xlsx or .csv file
+      <input id="multiple-budget-transaction-file" type="file" accept=".xlsx,.csv">
+    </label>
+  </section>
   <section class="panel multiple-budget-transaction-form-panel" aria-labelledby="multiple-budget-transaction-form-title">
     <h3 id="multiple-budget-transaction-form-title">New budget transaction</h3>
     <form id="multiple-budget-transaction-form" novalidate>

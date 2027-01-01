@@ -28,8 +28,13 @@
 #budget-transactions-table { width: 100%; min-width: 1000px; border-collapse: collapse; }
 #budget-transactions-table th, #budget-transactions-table td { padding: 6px 8px; text-align: left; }
 #budget-transactions-table th { color: var(--muted); font-size: 12px; }
-#budget-transactions-table tbody td:nth-child(5) { text-align: right; white-space: nowrap; }
+#budget-transactions-table tbody td:nth-child(6) { text-align: right; white-space: nowrap; }
 #budget-transactions-table td:last-child { text-align: right; }
+#budget-transactions-table th:first-child,
+#budget-transactions-table td:first-child { width: 36px; text-align: center; }
+#budget-transactions-table input[type="checkbox"] {
+  width: 16px; height: 16px; margin: 0; vertical-align: middle;
+}
 #budget-transactions-table tbody button { height: 28px; padding: 0 8px; font-size: 12px; }
 .budget-transaction-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .budget-transaction-empty { margin: 18px 0; color: var(--muted); text-align: center; }

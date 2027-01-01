@@ -10,6 +10,7 @@
     <div class="budget-transaction-actions">
       <button id="budget-transaction-new" class="primary" type="button">Add New</button>
       <button id="budget-transaction-refresh" class="primary" type="button">Refresh</button>
+      <button id="budget-transaction-delete-selected" class="ghost danger" type="button" hidden>Delete selected</button>
       <button id="budget-transaction-back" class="primary" type="button">Back</button>
     </div>
   </div>
@@ -47,6 +48,7 @@
       <table id="budget-transactions-table">
         <thead>
           <tr>
+            <th><input id="budget-transaction-select-all" type="checkbox" aria-label="Select all visible transactions"></th>
             <th>Transaction date</th>
             <th>Description</th>
             <th>Budget item</th>
