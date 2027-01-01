@@ -9,6 +9,7 @@
     </div>
     <div class="budget-declaration-actions">
       <button id="budget-declaration-new" class="primary" type="button">Add New</button>
+      <button id="budget-declaration-from-previous" class="primary" type="button">Declare from previous</button>
       <button id="budget-declaration-back" class="primary" type="button">Back</button>
     </div>
   </div>
@@ -119,6 +120,75 @@
         <span id="budget-declaration-save-spinner" class="budget-declaration-save-spinner" aria-hidden="true" hidden></span>
         <span id="budget-declaration-save-label">Save declaration</span>
       </button>
+    </div>
+  </form>
+</dialog>
+<dialog id="budget-declaration-previous-dialog" aria-labelledby="budget-declaration-previous-title">
+  <form id="budget-declaration-previous-form" class="budget-declaration-previous-form" novalidate>
+    <h2 id="budget-declaration-previous-title">Declare from previous budget month</h2>
+    <div class="budget-declaration-previous-selects">
+      <label for="budget-declaration-target-month">Declare for budget month
+        <select id="budget-declaration-target-month" required></select>
+      </label>
+      <label for="budget-declaration-previous-month">Copy from previous budget month
+        <select id="budget-declaration-previous-month" required></select>
+      </label>
+    </div>
+    <p class="budget-declaration-previous-help">
+      Previous expected cost is copied to the new amount field. Change each amount as needed.
+      Actual cost is shown for reference only.
+    </p>
+    <p id="budget-declaration-previous-status" class="budget-declaration-status" role="status" aria-live="polite" hidden></p>
+    <section class="budget-declaration-summary budget-declaration-previous-summary" aria-label="Previous and new budget summary">
+      <div class="budget-declaration-summary-table-wrap">
+        <table class="budget-declaration-summary-table">
+          <thead>
+            <tr>
+              <th class="summary-description-heading" rowspan="2" scope="col">Description</th>
+              <th class="summary-debit-heading" colspan="3" scope="colgroup">Debit</th>
+              <th class="summary-credit-heading" colspan="4" scope="colgroup">Credit</th>
+            </tr>
+            <tr>
+              <th scope="col">Expense</th>
+              <th scope="col">Asset</th>
+              <th class="summary-total-heading" scope="col">Total</th>
+              <th scope="col">Liability</th>
+              <th scope="col">Income</th>
+              <th scope="col">OE</th>
+              <th class="summary-total-heading" scope="col">Total</th>
+            </tr>
+          </thead>
+          <tbody id="budget-declaration-previous-summary-rows"></tbody>
+        </table>
+      </div>
+      <aside class="budget-declaration-summary-balance" aria-label="New budget balance">
+        <h3>New Balance</h3>
+        <strong id="budget-declaration-previous-summary-balance">0</strong>
+      </aside>
+    </section>
+    <div class="budget-declaration-previous-table-wrap">
+      <table id="budget-declaration-previous-table">
+        <thead>
+          <tr>
+            <th>Item code</th>
+            <th>Item name</th>
+            <th>Category</th>
+            <th>GL number</th>
+            <th>Previous expected</th>
+            <th>Previous actual</th>
+            <th>New amount</th>
+            <th>Change</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="budget-declaration-previous-empty" class="budget-declaration-empty">Select a previous budget month.</p>
+    </div>
+    <div class="actions">
+      <button id="budget-declaration-previous-cancel" class="ghost" type="button">Cancel</button>
+      <button id="budget-declaration-previous-save" class="primary" type="button" disabled>Save declarations</button>
     </div>
   </form>
 </dialog>

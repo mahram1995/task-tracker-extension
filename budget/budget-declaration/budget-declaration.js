@@ -33,6 +33,17 @@ const monthFilter = $("budget-declaration-month-filter");
 const tbody = $("budget-declarations-table").querySelector("tbody");
 const summaryRows = $("budget-declaration-summary-rows");
 const summaryBalance = $("budget-declaration-summary-balance-value");
+const previousDialog = $("budget-declaration-previous-dialog");
+const previousForm = $("budget-declaration-previous-form");
+const targetMonthSelect = $("budget-declaration-target-month");
+const previousMonthSelect = $("budget-declaration-previous-month");
+const previousStatus = $("budget-declaration-previous-status");
+const previousTbody = $("budget-declaration-previous-table").querySelector("tbody");
+const previousEmpty = $("budget-declaration-previous-empty");
+const previousSaveButton = $("budget-declaration-previous-save");
+const previousCancelButton = $("budget-declaration-previous-cancel");
+const previousSummaryRows = $("budget-declaration-previous-summary-rows");
+const previousSummaryBalance = $("budget-declaration-previous-summary-balance");
 let budgetItems = [];
 let declarations = [];
 let selectableBudgetItems = [];
@@ -41,6 +52,9 @@ let editingBudgetId = null;
 let savingDeclaration = false;
 let dataReady = false;
 let loadingPromise = null;
+let previousRows = [];
+let savingPrevious = false;
+let fixedPreviousSummary = null;
 
 function monthValue(year, month) {
   return `${String(month).padStart(2, "0")}-${year}`;
@@ -95,9 +109,193 @@ function populateMonthOptions() {
     for (let month = 1; month <= lastMonth; month++) {
       options.push(`<option value="${monthValue(year, month)}">${esc(monthLabel(year, month))}</option>`);
     }
+
   }
   monthSelect.innerHTML = options.join("");
   monthSelect.value = currentMonthValue();
+}
+
+function populatePreviousMonthOptions() {
+  const now = new Date();
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const targetOptions = [];
+  for (let year = 2023; year <= nextMonth.getFullYear(); year++) {
+    const lastMonth = year === nextMonth.getFullYear() ? nextMonth.getMonth() + 1 : 12;
+    for (let month = 1; month <= lastMonth; month++) {
+      targetOptions.push(`<option value="${monthValue(year, month)}">${esc(monthLabel(year, month))}</option>`);
+    }
+  }
+  targetMonthSelect.innerHTML = targetOptions.join("");
+  targetMonthSelect.value = currentMonthValue();
+  const previousMonths = [...new Set(declarations.map((declaration) => declaration.budgetMonth))]
+    .filter((value) => /^\d{2}-\d{4}$/.test(value))
+    .sort((first, second) => {
+      const [firstMonth, firstYear] = first.split("-").map(Number);
+      const [secondMonth, secondYear] = second.split("-").map(Number);
+      return secondYear - firstYear || secondMonth - firstMonth;
+    });
+  previousMonthSelect.innerHTML = previousMonths.length
+    ? previousMonths.map((month) => `<option value="${esc(month)}">${esc(month)}</option>`).join("")
+    : '<option value="">No previous declaration month</option>';
+  previousMonthSelect.value = previousMonths.find((month) =>
+    month !== targetMonthSelect.value) || previousMonths[0] || "";
+}
+
+function previousStatusText(element, message, kind = "") {
+  element.textContent = message;
+  element.className = "budget-declaration-status";
+  if (kind) element.classList.add(kind);
+  element.hidden = !message;
+}
+
+function previousRowsReady() {
+  return previousRows.some((row) => row.status !== "Already declared" &&
+    row.status !== "Saved" && row.status !== "Saved locally" &&
+    row.status !== "Saved locally; sync pending");
+}
+
+function previousChange(row) {
+  const previous = amountValue(row.previousExpected);
+  const current = row.newAmount === "" ? NaN : Number(row.newAmount);
+  return Number.isFinite(current) ? current - previous : NaN;
+}
+
+function renderPreviousSummary() {
+  const totals = {
+    previous: { expense: 0, asset: 0, liability: 0, income: 0, ownersequity: 0 },
+    new: { expense: 0, asset: 0, liability: 0, income: 0, ownersequity: 0 },
+  };
+  previousRows.forEach((row) => {
+    const category = categoryKey(row.category);
+    if (!(category in totals.previous)) return;
+    totals.previous[category] += amountValue(row.previousExpected);
+    const current = row.newAmount === "" ? NaN : Number(row.newAmount);
+    if (Number.isFinite(current)) totals.new[category] += current;
+  });
+  const previousValues = fixedPreviousSummary
+    ? fixedPreviousSummary.slice()
+    : rowValuesFromTotals(totals.previous);
+  const previousCodes = new Set(previousRows.map((row) => row.itemCode));
+  declarations
+    .filter((declaration) => declaration.budgetMonth === targetMonthSelect.value &&
+      !previousCodes.has(declaration.itemCode))
+    .forEach((declaration) => {
+      const category = categoryKey(declaration.category);
+      if (category in totals.new) totals.new[category] += amountValue(declaration.expectedCost);
+    });
+  const rowValues = (kind) => {
+    const values = totals[kind];
+    return [
+      values.expense, values.asset, values.expense + values.asset,
+      values.liability, values.income, values.ownersequity,
+      values.liability + values.income + values.ownersequity,
+    ];
+  };
+  const newValues = rowValues("new");
+  const differenceValues = newValues.map((value, index) => value - previousValues[index]);
+  const cell = (value, total = false) =>
+    `<td${total ? ' class="summary-total"' : ""}>${esc(value.toLocaleString("en-US", { maximumFractionDigits: 2 }))}</td>`;
+  const row = (label, values) => `<tr><th scope="row">${esc(label)}</th>` +
+    values.map((value, index) => cell(value, index === 2 || index === 6)).join("") + "</tr>";
+  previousSummaryRows.innerHTML =
+    row("Previous", previousValues) +
+    row("New", newValues) +
+    row("Difference", differenceValues);
+  const newBalance = newValues[6] - newValues[2];
+  previousSummaryBalance.textContent = newBalance.toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+  });
+}
+
+function rowValuesFromTotals(values) {
+  return [
+    values.expense, values.asset, values.expense + values.asset,
+    values.liability, values.income, values.ownersequity,
+    values.liability + values.income + values.ownersequity,
+  ];
+}
+
+function renderPreviousRows() {
+  previousTbody.innerHTML = previousRows.map((row) => {
+    const disabled = row.status === "Already declared" || row.status === "Saved" ||
+      row.status === "Saved locally" || row.status === "Saved locally; sync pending" ||
+      savingPrevious;
+    const statusClass = row.statusKind === "error"
+      ? "budget-declaration-previous-row-error"
+      : row.statusKind === "success" ? "budget-declaration-previous-row-success" : "";
+    const change = previousChange(row);
+    const changeClass = Number.isFinite(change) && change > 0
+      ? "budget-declaration-previous-change-increase"
+      : Number.isFinite(change) && change < 0
+        ? "budget-declaration-previous-change-decrease" : "";
+    return `<tr>
+      <td>${esc(row.itemCode)}</td>
+      <td>${esc(row.itemName)}</td>
+      <td>${esc(row.category)}</td>
+      <td>${esc(row.glNumber == null ? "" : Number(row.glNumber).toLocaleString("en-US"))}</td>
+      <td>${esc(formatCost(row.previousExpected))}</td>
+      <td>${esc(formatCost(row.previousActual))}</td>
+      <td><input type="number" step="any" data-previous-amount="${esc(row.budgetId)}"
+        value="${esc(row.newAmount)}"${disabled ? " disabled" : ""}></td>
+      <td class="${changeClass}">${esc(Number.isFinite(change)
+        ? `${change > 0 ? "+" : ""}${change.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
+        : "—")}</td>
+      <td class="${statusClass}">${esc(row.status || "Ready")}</td>
+      <td><div class="budget-declaration-previous-row-actions">
+        <button type="button" class="ghost danger" data-remove-previous="${esc(row.budgetId)}"${savingPrevious || row.status === "Saved" || row.status === "Saved locally" || row.status === "Saved locally; sync pending" ? " disabled" : ""}>Remove</button>
+      </div></td>
+    </tr>`;
+  }).join("");
+  previousEmpty.hidden = previousRows.length > 0;
+  previousEmpty.textContent = previousRows.length ? "" : "No declarations in the selected previous month.";
+  previousSaveButton.disabled = savingPrevious || !previousRowsReady();
+  previousSaveButton.textContent = savingPrevious ? "Saving declarations..." : "Save declarations";
+  renderPreviousSummary();
+}
+
+function loadPreviousRows() {
+  const previousMonth = previousMonthSelect.value;
+  const targetMonth = targetMonthSelect.value;
+  const targetDeclarations = new Map(declarations
+    .filter((declaration) => declaration.budgetMonth === targetMonth)
+    .map((declaration) => [declaration.itemCode, declaration]));
+  previousRows = declarations
+    .filter((declaration) => declaration.budgetMonth === previousMonth)
+    .sort((first, second) => first.itemCode - second.itemCode)
+    .map((declaration) => ({
+      budgetId: declaration.budgetId,
+      itemCode: declaration.itemCode,
+      itemName: declaration.itemName,
+      category: declaration.category,
+      glNumber: declaration.glNumber,
+      previousExpected: declaration.expectedCost,
+      previousActual: declaration.actualCost,
+      newAmount: targetDeclarations.has(declaration.itemCode)
+        ? targetDeclarations.get(declaration.itemCode).expectedCost ?? ""
+        : declaration.expectedCost ?? "",
+      status: targetDeclarations.has(declaration.itemCode) ? "Already declared" : "Ready",
+      statusKind: targetDeclarations.has(declaration.itemCode) ? "error" : "",
+    }));
+  const previousTotals = {
+    expense: 0, asset: 0, liability: 0, income: 0, ownersequity: 0,
+  };
+  declarations
+    .filter((declaration) => declaration.budgetMonth === previousMonth)
+    .forEach((declaration) => {
+      const category = categoryKey(declaration.category);
+      if (category in previousTotals) {
+        previousTotals[category] += amountValue(declaration.expectedCost);
+      }
+    });
+  fixedPreviousSummary = rowValuesFromTotals(previousTotals);
+  renderPreviousRows();
+}
+
+function openPreviousDeclarationDialog() {
+  populatePreviousMonthOptions();
+  loadPreviousRows();
+  previousStatusText(previousStatus, "");
+  previousDialog.showModal();
 }
 
 function populatePeriodFilters() {
@@ -496,6 +694,7 @@ async function removeDeclaration(button) {
 }
 
 $("budget-declaration-new").addEventListener("click", openNewDeclaration);
+$("budget-declaration-from-previous").addEventListener("click", openPreviousDeclarationDialog);
 $("budget-declarations-pagination").addEventListener("click", (event) => {
   const action = event.target.closest("[data-page]")?.dataset.page;
   if (!action) return;
@@ -517,6 +716,98 @@ dialog.addEventListener("cancel", (event) => {
 });
 $("budget-declaration-back").addEventListener("click", () => {
   TaskTracker.navigate("app.html?route=budget-dashboard");
+});
+
+targetMonthSelect.addEventListener("change", loadPreviousRows);
+previousMonthSelect.addEventListener("change", loadPreviousRows);
+previousCancelButton.addEventListener("click", () => {
+  if (!savingPrevious) previousDialog.close();
+});
+previousDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  if (!savingPrevious) previousDialog.close();
+});
+previousTbody.addEventListener("input", (event) => {
+  const input = event.target.closest("input[data-previous-amount]");
+  if (!input) return;
+  const row = previousRows.find((item) =>
+    String(item.budgetId) === input.dataset.previousAmount);
+  if (row) {
+    row.newAmount = input.value;
+    renderPreviousSummary();
+    const change = previousChange(row);
+    const changeCell = input.closest("tr").querySelector("td:nth-child(8)");
+    changeCell.className = Number.isFinite(change) && change > 0
+      ? "budget-declaration-previous-change-increase"
+      : Number.isFinite(change) && change < 0
+        ? "budget-declaration-previous-change-decrease" : "";
+    changeCell.textContent = Number.isFinite(change)
+      ? `${change > 0 ? "+" : ""}${change.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
+      : "—";
+  }
+});
+previousTbody.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-remove-previous]");
+  if (!button || savingPrevious || button.disabled) return;
+  previousRows = previousRows.filter((row) =>
+    String(row.budgetId) !== button.dataset.removePrevious);
+  renderPreviousRows();
+});
+previousSaveButton.addEventListener("click", async () => {
+  if (savingPrevious || !previousRowsReady()) return;
+  const rowsToSave = previousRows.filter((row) =>
+    row.status !== "Already declared" && row.status !== "Saved" &&
+    row.status !== "Saved locally" && row.status !== "Saved locally; sync pending");
+  if (!rowsToSave.length) return;
+  savingPrevious = true;
+  renderPreviousRows();
+  previousStatusText(previousStatus, "Saving declarations one by one...");
+  let savedCount = 0;
+  let pendingSyncCount = 0;
+  let failedCount = 0;
+  for (const row of rowsToSave) {
+    const amount = Number(row.newAmount);
+    if (row.newAmount === "" || !Number.isFinite(amount)) {
+      failedCount++;
+      row.status = "Enter a valid new amount";
+      row.statusKind = "error";
+      continue;
+    }
+    row.status = "Saving...";
+    row.statusKind = "";
+    renderPreviousRows();
+    try {
+      const result = await saveBudgetDeclaration({
+        budgetId: "",
+        selectedMonth: targetMonthSelect.value,
+        itemCode: String(row.itemCode),
+        expectedCost: String(row.newAmount),
+      });
+      declarations = getBudgetDeclarations();
+      savedCount++;
+      if (result.error) {
+        pendingSyncCount++;
+        row.status = "Saved locally; sync pending";
+        row.statusKind = "error";
+      } else if (result.synced) {
+        row.status = "Saved";
+        row.statusKind = "success";
+      } else {
+        row.status = "Saved locally";
+        row.statusKind = "success";
+      }
+    } catch (error) {
+      failedCount++;
+      row.status = error.message;
+      row.statusKind = "error";
+    }
+  }
+  savingPrevious = false;
+  renderPreviousRows();
+  const parts = [`${savedCount} declaration(s) saved.`];
+  if (pendingSyncCount) parts.push(`${pendingSyncCount} saved locally with sync pending.`);
+  if (failedCount) parts.push(`${failedCount} declaration(s) failed.`);
+  previousStatusText(previousStatus, parts.join(" "), failedCount ? "error" : "password-success");
 });
 
 form.addEventListener("submit", async (event) => {

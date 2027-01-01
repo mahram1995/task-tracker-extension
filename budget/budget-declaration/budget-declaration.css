@@ -43,6 +43,53 @@
   text-align: center;
 }
 .budget-declaration-summary-balance h3 { margin: 0; font-size: 18px; }
+#budget-declaration-previous-dialog {
+  width: 70vw;
+  max-width: 70vw;
+  max-height: 90vh;
+}
+.budget-declaration-previous-form { display: grid; gap: 12px; width: 100%; }
+.budget-declaration-previous-form h2 { margin: 0; }
+.budget-declaration-previous-summary { margin: 0; grid-template-columns: minmax(0, 1fr) 135px; }
+.budget-declaration-previous-summary .budget-declaration-summary-table { min-width: 650px; }
+.budget-declaration-previous-summary .budget-declaration-summary-balance h3 { font-size: 14px; }
+.budget-declaration-previous-summary .budget-declaration-summary-balance strong { font-size: 20px; }
+.budget-declaration-previous-change-increase { color: #137a2a; font-weight: 600; }
+.budget-declaration-previous-change-decrease { color: var(--danger); font-weight: 600; }
+.budget-declaration-previous-selects {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.budget-declaration-previous-selects label {
+  display: grid; gap: 5px; font-size: 13px; font-weight: 600;
+}
+.budget-declaration-previous-selects select,
+.budget-declaration-previous-table input {
+  width: 100%; height: 36px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.budget-declaration-previous-help { margin: 0; color: var(--muted); }
+.budget-declaration-previous-table-wrap { max-height: 55vh; overflow: auto; }
+#budget-declaration-previous-table { width: 100%; min-width: 900px; border-collapse: collapse; }
+#budget-declaration-previous-table th, #budget-declaration-previous-table td {
+  padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left;
+}
+#budget-declaration-previous-table th { color: var(--muted); font-size: 12px; }
+#budget-declaration-previous-table td:nth-child(5),
+#budget-declaration-previous-table td:nth-child(6),
+#budget-declaration-previous-table td:nth-child(7),
+#budget-declaration-previous-table td:nth-child(8) { text-align: right; white-space: nowrap; }
+#budget-declaration-previous-table td:last-child { text-align: right; }
+.budget-declaration-previous-row-actions { display: flex; justify-content: flex-end; }
+.budget-declaration-previous-row-error { color: var(--danger); }
+.budget-declaration-previous-row-success { color: var(--accent); }
+@media (max-width: 700px) {
+  #budget-declaration-previous-dialog {
+    width: 94vw;
+    max-width: 94vw;
+  }
+  .budget-declaration-previous-selects { grid-template-columns: 1fr; }
+}
 .budget-declaration-summary-balance strong { font-size: 25px; line-height: 1.2; }
 .budget-declaration-heading {
   display: flex; align-items: center; justify-content: space-between;
