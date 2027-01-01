@@ -1,0 +1,27 @@
+.monthly-burn-rate-report { width: 98%; max-width: none; }
+.monthly-burn-rate-header { padding: 10px; background: #b4759a; color: #fff; text-align: center; }
+.monthly-burn-rate-header h2 { margin: 0; }
+.monthly-burn-rate-header p { margin: 5px 0 0; }
+.monthly-burn-rate-controls {
+  display: flex; flex-wrap: wrap; gap: 12px; padding: 12px;
+  background: #8cbd7b; color: #fff;
+}
+.monthly-burn-rate-controls label { display: grid; gap: 5px; font-weight: 600; }
+.monthly-burn-rate-controls select {
+  min-width: 150px; height: 36px; padding: 0 10px;
+  border: 0; border-radius: 6px; background: #fff; color: #111;
+}
+.monthly-burn-rate-status { margin: 8px 0; color: var(--muted); }
+.monthly-burn-rate-status.error { color: var(--danger); }
+.monthly-burn-rate-table-wrap { overflow: auto; border: 1px solid var(--line); }
+.monthly-burn-rate-table { width: 100%; min-width: 1350px; border-collapse: collapse; }
+.monthly-burn-rate-table th, .monthly-burn-rate-table td {
+  padding: 7px 8px; border: 1px solid var(--line); text-align: right; white-space: nowrap;
+}
+.monthly-burn-rate-table th { background: #cfe2f3; color: #111; text-align: center; }
+.monthly-burn-rate-table th:nth-child(1), .monthly-burn-rate-table th:nth-child(2),
+.monthly-burn-rate-table th:nth-child(3), .monthly-burn-rate-table td:nth-child(1),
+.monthly-burn-rate-table td:nth-child(2), .monthly-burn-rate-table td:nth-child(3),
+.monthly-burn-rate-table td:nth-child(12) { text-align: left; }
+.monthly-burn-rate-over { color: var(--danger); font-weight: 700; }
+.monthly-burn-rate-under { color: #137a2a; font-weight: 700; }

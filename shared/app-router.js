@@ -96,6 +96,24 @@ const routes = {
     css: "budget/budget-report/yearly-summary-report/yearly-summary-report.css",
     module: "budget/budget-report/yearly-summary-report/yearly-summary-report.js",
     title: "Yearly Summary Report"
+  },
+  "budget-cash-flow-forecast": {
+    page: "budget/budget-report/cash-flow-forecast/cash-flow-forecast.html",
+    css: "budget/budget-report/cash-flow-forecast/cash-flow-forecast.css",
+    module: "budget/budget-report/cash-flow-forecast/cash-flow-forecast.js",
+    title: "12-Month Cash Flow Forecast"
+  },
+  "budget-forecast-at-completion": {
+    page: "budget/budget-report/forecast-at-completion/forecast-at-completion.html",
+    css: "budget/budget-report/forecast-at-completion/forecast-at-completion.css",
+    module: "budget/budget-report/forecast-at-completion/forecast-at-completion.js",
+    title: "Forecast at Completion"
+  },
+  "budget-monthly-burn-rate": {
+    page: "budget/budget-report/monthly-burn-rate/monthly-burn-rate.html",
+    css: "budget/budget-report/monthly-burn-rate/monthly-burn-rate.css",
+    module: "budget/budget-report/monthly-burn-rate/monthly-burn-rate.js",
+    title: "Monthly Burn Rate"
   }
 };
 const pageRoutes = new Map(
@@ -116,6 +134,9 @@ const budgetReportRoutes = new Set([
   "budget-gl-yearly-summary",
   "budget-yearly-item-report",
   "budget-yearly-summary-report",
+  "budget-cash-flow-forecast",
+  "budget-forecast-at-completion",
+  "budget-monthly-burn-rate",
 ]);
 
 function resolveRoute(url) {

@@ -1,0 +1,35 @@
+<main class="monthly-burn-rate-report">
+  <header class="monthly-burn-rate-header">
+    <h2>Monthly Burn Rate / Projected Month-End</h2>
+    <p>Compare daily actual spending with budget and project the month-end result.</p>
+  </header>
+  <section class="monthly-burn-rate-controls" aria-label="Report options">
+    <label for="monthly-burn-rate-month">Select month
+      <select id="monthly-burn-rate-month"></select>
+    </label>
+    <label for="monthly-burn-rate-category">Category
+      <select id="monthly-burn-rate-category">
+        <option value="">All categories</option>
+        <option value="Asset">Asset</option>
+        <option value="Expense">Expense</option>
+        <option value="Income">Income</option>
+        <option value="Liability">Liability</option>
+        <option value="Owners Equity">Owner's Equity</option>
+      </select>
+    </label>
+  </section>
+  <p id="monthly-burn-rate-status" class="monthly-burn-rate-status" role="status" aria-live="polite" hidden></p>
+  <div class="monthly-burn-rate-table-wrap">
+    <table class="monthly-burn-rate-table">
+      <thead>
+        <tr>
+          <th>Item Code</th><th>Item Name</th><th>Category</th><th>Budget</th>
+          <th>Actual So Far</th><th>Average Daily</th><th>Days Elapsed</th>
+          <th>Days Remaining</th><th>Projected Month-End</th><th>Budget Remaining</th>
+          <th>Projected Variance</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="monthly-burn-rate-rows"></tbody>
+    </table>
+  </div>
+</main>

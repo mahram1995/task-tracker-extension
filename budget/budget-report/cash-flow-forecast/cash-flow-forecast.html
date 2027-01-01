@@ -1,0 +1,27 @@
+<main class="cash-flow-forecast-report">
+  <header class="cash-flow-forecast-header">
+    <h2>12-Month Cash Flow Forecast</h2>
+    <p>Forecast income and expense using declarations, actual transactions, and an opening cash balance.</p>
+  </header>
+  <section class="cash-flow-forecast-controls" aria-label="Forecast options">
+    <label for="cash-flow-forecast-start">Start month
+      <select id="cash-flow-forecast-start"></select>
+    </label>
+    <label for="cash-flow-forecast-opening">Opening cash
+      <input id="cash-flow-forecast-opening" type="number" step="any" value="0">
+    </label>
+  </section>
+  <p id="cash-flow-forecast-status" class="cash-flow-forecast-status" role="status" aria-live="polite" hidden></p>
+  <div class="cash-flow-forecast-table-wrap">
+    <table class="cash-flow-forecast-table">
+      <thead>
+        <tr>
+          <th>Month</th><th>Planned Income</th><th>Actual Income</th><th>Forecast Income</th>
+          <th>Planned Expense</th><th>Actual Expense</th><th>Forecast Expense</th>
+          <th>Net Forecast</th><th>Closing Cash</th>
+        </tr>
+      </thead>
+      <tbody id="cash-flow-forecast-rows"></tbody>
+    </table>
+  </div>
+</main>

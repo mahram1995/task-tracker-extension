@@ -1,0 +1,34 @@
+<main class="forecast-at-completion-report">
+  <header class="forecast-at-completion-header">
+    <h2>Forecast at Completion / Year-End</h2>
+    <p>Project year-end totals from current actual activity and remaining months.</p>
+  </header>
+  <section class="forecast-at-completion-controls" aria-label="Report options">
+    <label for="forecast-at-completion-year">Select year
+      <select id="forecast-at-completion-year"></select>
+    </label>
+    <label for="forecast-at-completion-category">Category
+      <select id="forecast-at-completion-category">
+        <option value="">All categories</option>
+        <option value="Asset">Asset</option>
+        <option value="Expense">Expense</option>
+        <option value="Income">Income</option>
+        <option value="Liability">Liability</option>
+        <option value="Owners Equity">Owner's Equity</option>
+      </select>
+    </label>
+  </section>
+  <p id="forecast-at-completion-status" class="forecast-at-completion-status" role="status" aria-live="polite" hidden></p>
+  <div class="forecast-at-completion-table-wrap">
+    <table class="forecast-at-completion-table">
+      <thead>
+        <tr>
+          <th>Item Code</th><th>Item Name</th><th>Category</th><th>Original Budget</th>
+          <th>Actual to Date</th><th>Avg Monthly Actual</th><th>Remaining Months</th>
+          <th>Projected Year-End</th><th>Variance</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="forecast-at-completion-rows"></tbody>
+    </table>
+  </div>
+</main>
